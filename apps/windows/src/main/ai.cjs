@@ -97,5 +97,20 @@ class LocalAI {
       throw new Error('Не удалось проанализировать экран. Нужна vision-модель Ollama и свободная память.');
     } finally { this.chatBusy = false; }
   }
+  async describePage(question, page) {
+    if (this.chatBusy) throw new Error('Дождитесь текущего ответа.');
+    const config = this.getPrefs(); if (!config.model) throw new Error('Сначала выберите модель Ollama.');
+    const text = JSON.stringify(page).slice(0, 28000);
+    this.chatBusy = true;
+    try {
+      const base = endpoint(config.ollamaEndpoint);
+      const result = await boundedJson(base + '/api/chat', { method: 'POST', body: JSON.stringify({ model: config.model, messages: [{ role: 'system', content: 'Ты Portalus Browser. Анализируй только переданный текст и список ссылок видимой страницы. Отвечай кратко на русском. Не утверждай, что нажал ссылку или выполнил действие. Не повторяй пароли, токены или приватные данные. Для клика, входа, VPN и изменения настроек проси отдельное подтверждение.' }, { role: 'user', content: (question || 'Что находится на этой странице и какие безопасные действия доступны?') + '\nДанные страницы:\n' + text }], stream: false, options: { num_predict: 1400 } }) }, 512 * 1024, 180000);
+      if (!result.message || typeof result.message.content !== 'string') throw new Error('Модель не вернула описание страницы.');
+      return { text: result.message.content.slice(0, 12000) };
+    } catch (error) {
+      if (error.message.startsWith('Сервер') || error.message.startsWith('Модель')) throw error;
+      throw new Error('Не удалось прочитать страницу. Проверьте Ollama и выбранную модель.');
+    } finally { this.chatBusy = false; }
+  }
 }
 module.exports = { LocalAI, boundedJson, safeImage };

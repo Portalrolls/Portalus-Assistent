@@ -6,6 +6,7 @@ function parseCommand(input) {
   if (typeof input !== 'string') return null;
   const text = input.trim().toLowerCase().replace(/^portalus[,:]?\s+/, '');
   if (/^(?:открой|запусти)\s+браузер$/.test(text)) return { type: 'browser' };
+  if (/^(?:прочитай|проанализируй|посмотри)\s+(?:текущую\s+)?(?:страницу|сайт)$/.test(text)) return { type: 'browser-read', question: '' };
   const tab = /^(?:открой|запусти)\s+(?:вкладку|сайт)\s+(https:\/\/[^\s]+)$/i.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
   if (tab) return { type: 'tab', url: tab[1] };
   if (/^(?:открой|запусти|покажи)\s+(?:мои\s+)?(?:любимые\s+треки|любимую\s+музыку)$/.test(text)) return { type: 'favorites' };

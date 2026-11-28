@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, screen, d
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
-const { DEFAULT_PREFS, prefs: validatePrefs, validateRequest } = require('../shared/security.cjs');
+const { DEFAULT_PREFS, prefs: validatePrefs, validateRequest, webUrl } = require('../shared/security.cjs');
 const { parseCommand } = require('../shared/commands.cjs');
 const { Reminders } = require('../shared/reminders.cjs');
 const { WindowsAdapter } = require('./windows.cjs');
@@ -26,6 +26,7 @@ let processBusy = false;
 let voiceBusy = false;
 let fileBusy = false;
 let screenBusy = false;
+let browserWindow = null;
 let lastReminder = null;
 const windows = new WindowsAdapter();
 const ai = new LocalAI(() => prefs);
@@ -104,6 +105,28 @@ async function confirmation(title, message, detail, confirmText = 'Подтве�
   const result = await dialog.showMessageBox(window, { type: 'warning', title, message, detail, buttons: ['Отмена', confirmText], defaultId: 0, cancelId: 0, noLink: true });
   return result.response === 1;
 }
+function browserPage() {
+  if (!browserWindow || browserWindow.isDestroyed()) throw new Error('Сначала откройте страницу в окне Portalus Browser.');
+  return browserWindow;
+}
+async function openBrowserPage(url) {
+  const safeUrl = webUrl(url);
+  if (browserWindow && !browserWindow.isDestroyed()) { await browserWindow.loadURL(safeUrl); browserWindow.show(); browserWindow.focus(); return; }
+  browserWindow = new BrowserWindow({ width: 1280, height: 820, minWidth: 800, minHeight: 560, title: 'Portalus Browser', backgroundColor: '#111318', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false } });
+  browserWindow.setMenuBarVisibility(true);
+  const allowNavigation = (_event, target) => { try { webUrl(target); } catch { _event.preventDefault(); } };
+  browserWindow.webContents.on('will-navigate', allowNavigation);
+  browserWindow.webContents.on('will-redirect', allowNavigation);
+  browserWindow.webContents.setWindowOpenHandler(({ url: target }) => { try { webUrl(target); openBrowserPage(target).catch(() => {}); } catch {} return { action: 'deny' }; });
+  browserWindow.on('closed', () => { browserWindow = null; });
+  await browserWindow.loadURL(safeUrl);
+}
+async function readBrowserPage(question) {
+  const page = browserPage();
+  const snapshot = await page.webContents.executeJavaScript(`(() => ({ title: document.title.slice(0, 300), url: location.href, text: (document.body?.innerText || '').slice(0, 24000), links: [...document.querySelectorAll('a[href]')].slice(0, 80).map(a => ({ text: (a.innerText || a.getAttribute('aria-label') || '').trim().slice(0, 160), href: a.href })).filter(x => x.text || x.href) }))()`, true);
+  const links = Array.isArray(snapshot.links) ? snapshot.links.filter(item => { try { webUrl(item.href); return true; } catch { return false; } }).slice(0, 50) : [];
+  return ai.describePage(question, { title: snapshot.title, url: snapshot.url, text: snapshot.text, links });
+}
 function protectedPids() { return app.getAppMetrics().map(metric => metric.pid); }
 async function saveMemory(nextMemory) { await savePrefs(validatePrefs({ ...prefs, memory: nextMemory })); return prefs.memory; }
 async function dispatch(action, data) {
@@ -115,6 +138,11 @@ async function dispatch(action, data) {
     case 'apps.launch': await windows.launch(data.id, shell); await saveMemory(recordApp(prefs.memory, data.id)); return { ok: true };
     case 'folder.open': await windows.openFolder(data.id, shell); return { ok: true };
     case 'memory.addFavorite': await saveMemory(addFavorite(prefs.memory, data.url)); return { ok: true };
+    case 'browser.open': {
+      if (!await confirmation('Видимый браузер Portalus', 'Открыть страницу в отдельном окне?', data.url, 'Открыть')) return { cancelled: true };
+      await openBrowserPage(data.url); await saveMemory(recordUrl(prefs.memory, data.url)); return { ok: true };
+    }
+    case 'browser.read': return readBrowserPage(data.question);
     case 'processes.list': return windows.listProcesses(protectedPids());
     case 'processes.terminate': {
       if (processBusy) throw new Error('Подтверждение завершения уже открыто.');
@@ -141,12 +169,13 @@ async function dispatch(action, data) {
       if (command?.type === 'launch') { await windows.launch(command.id, shell); await saveMemory(recordApp(prefs.memory, command.id)); return { text: 'Приложение запущено.', command: true }; }
       if (command?.type === 'browser') {
         if (!await confirmation('Открытие браузера', 'Открыть браузер?', 'Portalus откроет безопасную стартовую страницу Яндекса.', 'Открыть')) return { text: 'Открытие браузера отменено.', command: true };
-        await shell.openExternal('https://ya.ru'); await saveMemory(recordUrl(prefs.memory, 'https://ya.ru')); return { text: 'Браузер открыт.', command: true };
+        await openBrowserPage('https://ya.ru'); await saveMemory(recordUrl(prefs.memory, 'https://ya.ru')); return { text: 'Видимое окно браузера Portalus открыто.', command: true };
       }
       if (command?.type === 'tab') {
         if (!await confirmation('Открытие вкладки', 'Открыть вкладку в браузере?', command.url, 'Открыть')) return { text: 'Открытие вкладки отменено.', command: true };
-        await shell.openExternal(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); return { text: 'Вкладка открыта.', command: true };
+        await openBrowserPage(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); return { text: 'Страница открыта в видимом окне Portalus Browser.', command: true };
       }
+      if (command?.type === 'browser-read') return readBrowserPage(command.question);
       if (command?.type === 'folder') { await windows.openFolder(command.id, shell); return { text: 'Папка открыта.', command: true }; }
       if (command?.type === 'remember-favorite') { await saveMemory(addFavorite(prefs.memory, command.url)); return { text: 'Ссылка добавлена в избранные треки.', command: true }; }
       if (command?.type === 'profile-name') { await saveMemory(rememberProfile(prefs.memory, command.field, command.value)); return { text: command.field === 'userName' ? 'Буду обращаться к вам как «' + command.value + '».' : 'Можете называть меня «' + command.value + '».', command: true }; }
@@ -188,8 +217,8 @@ async function dispatch(action, data) {
       if (command?.type === 'clear') { ai.clear(); return { text: 'История очищена.', clear: true, command: true }; }
       if (command?.type === 'search') {
         const confirmed = await confirmation('Открытие поиска', 'Открыть поиск в браузере?', 'DuckDuckGo получит текст запроса: ' + data.text.slice(0, 500), 'Открыть');
-        if (confirmed) { await shell.openExternal(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); }
-        return { text: confirmed ? 'Поиск открыт в браузере.' : 'Открытие поиска отменено.', command: true };
+        if (confirmed) { await openBrowserPage(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); }
+        return { text: confirmed ? 'Поиск открыт в видимом окне Portalus Browser.' : 'Открытие поиска отменено.', command: true };
       }
       return ai.chat(data.text);
     }
@@ -316,5 +345,5 @@ else {
     app.on('activate', () => showIsland(true));
   }).catch(error => { dialog.showErrorBox('Portalus', 'Не удалось запустить приложение: ' + error.message); app.quit(); });
   app.on('window-all-closed', () => { /* Tray owns the application lifetime. */ });
-  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); });
+  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
 }

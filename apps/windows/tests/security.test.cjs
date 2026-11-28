@@ -27,3 +27,10 @@ test('request schema rejects arbitrary operations and shell-like process values'
   assert.throws(() => validateRequest({ action: 'processes.terminate', data: { pid: 'taskkill', started: '1234567890' } }));
   assert.deepEqual(validateRequest({ action: 'apps.launch', data: { id: 'notepad' } }), { action: 'apps.launch', data: { id: 'notepad' } });
 });
+
+test('visible browser accepts only safe HTTPS pages', () => {
+  assert.deepEqual(validateRequest({ action: 'browser.open', data: { url: 'https://example.com/page' } }), { action: 'browser.open', data: { url: 'https://example.com/page' } });
+  assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'http://example.com' } }));
+  assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'https://user:pass@example.com' } }));
+  assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'https://example.com/#private' } }));
+});

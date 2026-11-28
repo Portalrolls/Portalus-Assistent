@@ -8,6 +8,7 @@ test('understands favorite tracks, folders and daily bundle', () => {
   assert.deepEqual(parseCommand('открой папку загрузки'), { type: 'folder', id: 'downloads' });
   assert.deepEqual(parseCommand('запусти всё сегодня'), { type: 'bundle' });
   assert.deepEqual(parseCommand('запусти геншин'), { type: 'named-launch', name: 'геншин' });
+  assert.deepEqual(parseCommand('Portalus, прочитай текущую страницу'), { type: 'browser-read', question: '' });
 });
 test('stores only HTTPS favorites and bounded app history', () => {
   const first = addFavorite({}, 'https://music.youtube.com/watch?v=abc');

@@ -56,6 +56,13 @@ export function setupChat() {
     pending.textContent = result.text;
     if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
   }, $('#see-screen')));
+  $('#read-page').addEventListener('click', () => action(async () => {
+    const question = $('#chat-input').value.trim();
+    const pending = addMessage('assistant', 'Читаю видимую страницу…');
+    const result = await api('browser.read', { question });
+    pending.textContent = result.text;
+    if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
+  }, $('#read-page')));
   $('#listen').addEventListener('click', () => action(async () => {
     $('#chat-input').placeholder = 'Слушаю одну фразу…';
     try {

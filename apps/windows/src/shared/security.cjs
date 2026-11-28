@@ -57,6 +57,12 @@ function projectName(value) {
   if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(value)) fail('Это имя зарезервировано Windows.');
   return value;
 }
+function webUrl(value) {
+  text(value, 2000);
+  let url; try { url = new URL(value); } catch { fail('Некорректный адрес страницы.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) fail('Браузер Portalus принимает только HTTPS-ссылки без credentials и hash.');
+  return url.href;
+}
 function prefs(value) {
   object(value, Object.keys(DEFAULT_PREFS));
   const next = { ...DEFAULT_PREFS, ...value };
@@ -79,6 +85,8 @@ const SCHEMAS = Object.freeze({
   'apps.launch': value => { object(value, ['id']); if (!APP_IDS.includes(value.id)) fail('Приложение не входит в белый список.'); return value; },
   'folder.open': value => { object(value, ['id']); if (!['downloads', 'documents', 'desktop', 'music'].includes(value.id)) fail('Папка не входит в белый список.'); return value; },
   'memory.addFavorite': value => { object(value, ['url']); const url = cleanUrl(value.url); if (!url) fail('Нужна HTTPS-ссылка без credentials.'); return { url }; },
+  'browser.open': value => { object(value, ['url']); return { url: webUrl(value.url) }; },
+  'browser.read': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'processes.list': value => object(value, []),
   'processes.terminate': value => { object(value, ['pid', 'started']); integer(value.pid, 5, 2147483647); if (!/^\d{10,22}$/.test(text(value.started, 22))) fail('Некорректная идентичность процесса.'); return value; },
   'timers.add': value => { object(value, ['seconds', 'label']); integer(value.seconds, 1, 86400); text(value.label, 80, 0); return value; },
@@ -101,4 +109,4 @@ function validateRequest(request) {
   if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
   return { action: request.action, data: SCHEMAS[request.action](request.data) };
 }
-module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, fileName, projectName, prefs, validateRequest };
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, fileName, projectName, webUrl, prefs, validateRequest };
