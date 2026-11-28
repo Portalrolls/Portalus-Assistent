@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,7 +18,8 @@ internal class PortalusIslandView(
   context: Context,
   private val onExpand: (Boolean) -> Unit,
   private val onHide: () -> Unit,
-  private val onStop: () -> Unit
+  private val onStop: () -> Unit,
+  private val onMove: (Float, Float) -> Unit
 ) : LinearLayout(context) {
   var expanded = false
     private set
@@ -42,7 +44,21 @@ internal class PortalusIslandView(
       minimumHeight = dp(32)
       isClickable = true
       contentDescription = "Portalus Island. Tap to expand or collapse."
-      setOnClickListener { setExpanded(!expanded) }
+    }
+    var downX = 0f; var downY = 0f; var moved = false
+    header.setOnTouchListener { view, event ->
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; moved = false; true }
+        MotionEvent.ACTION_MOVE -> {
+          val dx = event.rawX - downX; val dy = event.rawY - downY
+          if (!moved && kotlin.math.abs(dx) + kotlin.math.abs(dy) > dp(6)) moved = true
+          if (moved) { onMove(dx, dy); downX = event.rawX; downY = event.rawY }
+          true
+        }
+        MotionEvent.ACTION_UP -> { if (!moved) { view.performClick(); setExpanded(!expanded) }; true }
+        MotionEvent.ACTION_CANCEL -> { moved = true; true }
+        else -> true
+      }
     }
     val dot = TextView(context).apply { text = "●"; textSize = 13f }
     header.addView(dot, LayoutParams(dp(26), LayoutParams.WRAP_CONTENT))

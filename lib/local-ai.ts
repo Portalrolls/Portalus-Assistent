@@ -5,7 +5,7 @@ const SYSTEM = 'Ты Portalus, лаконичный русскоязычный �
 async function request(base: string, path: string, body?: unknown): Promise<any> {
   const endpoint = validateEndpoint(base);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), path.includes('txt2img') ? 180000 : 60000);
+  const timeout = setTimeout(() => controller.abort(), path.includes('txt2img') ? 180000 : path === '/api/pull' ? 900000 : 60000);
   try {
     const response = await fetch(endpoint + path, {
       method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -23,6 +23,15 @@ export async function listModels(endpoint: string): Promise<string[]> {
   const data = await request(endpoint, '/api/tags');
   if (!Array.isArray(data.models)) throw new Error('Это не ответ Ollama. Проверьте адрес.');
   return data.models.map((m: any) => m.name).filter((name: unknown): name is string => typeof name === 'string');
+}
+export const LIGHTWEIGHT_MODELS = [
+  { name: 'qwen2.5:0.5b', size: 'около 400 МБ', description: 'Быстрый русский текстовый помощник' },
+  { name: 'qwen2.5:1.5b', size: 'около 1 ГБ', description: 'Лучшее качество при небольшом размере' },
+  { name: 'llama3.2:1b', size: 'около 1,3 ГБ', description: 'Компактная универсальная модель' },
+] as const;
+export async function pullLightweightModel(endpoint: string, model: string): Promise<void> {
+  if (!LIGHTWEIGHT_MODELS.some(item => item.name === model)) throw new Error('Эта модель не входит в разрешённый список.');
+  await request(endpoint, '/api/pull', { name: model, stream: false });
 }
 export async function chat(endpoint: string, model: string, messages: ChatMessage[]): Promise<string> {
   if (!model.trim()) throw new Error('Выберите установленную модель в настройках.');

@@ -148,7 +148,8 @@ class PortalusOverlayService : Service() {
       val view = PortalusIslandView(this,
         onExpand = { updateGeometry() },
         onHide = { restoreAfterUnlock = false; hideWindow() },
-        onStop = { PortalusRuntime.setOverlayOptedIn(this, false); stopIsland() })
+        onStop = { PortalusRuntime.setOverlayOptedIn(this, false); stopIsland() },
+        onMove = { dx, dy -> moveWindow(dx, dy) })
       val params = WindowManager.LayoutParams(
         dp(176), WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -204,8 +205,21 @@ class PortalusOverlayService : Service() {
       bottom = insets.bottom
     }
     params.width = minOf(dp(if (view.expanded) 336 else 176), (width - dp(24)).coerceAtLeast(dp(100)))
-    params.y = top + dp(6)
+    val maxY = (height - bottom - dp(74)).coerceAtLeast(top + dp(6))
+    params.y = if (params.y == 0) top + dp(6) else params.y.coerceIn(top + dp(6), maxY)
     if (view.expanded) view.constrainBody(minOf(dp(510), height - top - bottom - dp(74)))
+  }
+
+  private fun moveWindow(dx: Float, dy: Float) {
+    val view = island ?: return
+    val params = parameters ?: return
+    val bounds = if (Build.VERSION.SDK_INT >= 30) windows.currentWindowMetrics.bounds
+      else android.graphics.Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+    val margin = dp(8)
+    val maxX = (bounds.width() / 2 - params.width / 2 - margin).coerceAtLeast(0)
+    params.x = (params.x + dx.toInt()).coerceIn(-maxX, maxX)
+    params.y = (params.y + dy.toInt()).coerceIn(margin, (bounds.height() - dp(80)).coerceAtLeast(margin))
+    runCatching { windows.updateViewLayout(view, params) }.onFailure { stopIsland() }
   }
 
   private fun updateGeometry() {
