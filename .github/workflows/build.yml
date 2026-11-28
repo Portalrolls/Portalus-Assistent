@@ -1,0 +1,107 @@
+name: Portalus Island builds
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portalus-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-apk:
+    name: Android release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Assemble release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: portalus-android-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Android build reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portalus-android-reports
+          path: |
+            android/app/build/outputs/mapping/release/**
+            android/app/build/reports/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-exe:
+    name: Windows NSIS EXE
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/windows/pnpm-lock.yaml
+      - name: Install Windows dependencies
+        working-directory: apps/windows
+        run: pnpm install --frozen-lockfile
+      - name: Check source
+        working-directory: apps/windows
+        run: pnpm check
+      - name: Run tests
+        working-directory: apps/windows
+        run: pnpm test
+      - name: Build Windows installer
+        working-directory: apps/windows
+        run: pnpm build:win
+      - name: Upload EXE and build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: portalus-windows-exe
+          path: |
+            apps/windows/dist/*.exe
+            apps/windows/dist/*.yml
+            apps/windows/dist/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

@@ -27,7 +27,8 @@ function readSettings() {
     neumorphism: $('#neumorphism').checked, reducedMotion: $('#reduced-motion').checked,
     autostart: $('#autostart').checked, shortcut: $('#shortcut').value,
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), model: $('#model').value,
-    imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked
+    imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
+    memory: getState()?.prefs?.memory || { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
   };
 }
 export async function checkConnection() {

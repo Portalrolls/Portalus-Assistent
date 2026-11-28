@@ -1,4 +1,5 @@
 'use strict';
+const { normalizeMemory, cleanUrl } = require('./memory.cjs');
 
 const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
 const THEMES = Object.freeze(['black', 'white', 'lavender']);
@@ -6,7 +7,8 @@ const DEFAULT_PREFS = Object.freeze({
   theme: 'black', accent: '#B8ACFF', glass: true, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
   ollamaEndpoint: 'http://127.0.0.1:11434', model: '',
-  imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false
+  imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
+  memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
 });
 
 function fail(message) { throw new Error(message); }
@@ -66,6 +68,7 @@ function prefs(value) {
   next.imageEndpoint = endpoint(next.imageEndpoint, true);
   text(next.model, 120, 0);
   if (/[\r\n]/.test(next.model)) fail('Некорректное имя модели.');
+  next.memory = normalizeMemory(next.memory);
   return next;
 }
 const SCHEMAS = Object.freeze({
@@ -74,6 +77,8 @@ const SCHEMAS = Object.freeze({
   'hide': value => object(value, []),
   'settings.save': value => prefs(value),
   'apps.launch': value => { object(value, ['id']); if (!APP_IDS.includes(value.id)) fail('Приложение не входит в белый список.'); return value; },
+  'folder.open': value => { object(value, ['id']); if (!['downloads', 'documents', 'desktop', 'music'].includes(value.id)) fail('Папка не входит в белый список.'); return value; },
+  'memory.addFavorite': value => { object(value, ['url']); const url = cleanUrl(value.url); if (!url) fail('Нужна HTTPS-ссылка без credentials.'); return { url }; },
   'processes.list': value => object(value, []),
   'processes.terminate': value => { object(value, ['pid', 'started']); integer(value.pid, 5, 2147483647); if (!/^\d{10,22}$/.test(text(value.started, 22))) fail('Некорректная идентичность процесса.'); return value; },
   'timers.add': value => { object(value, ['seconds', 'label']); integer(value.seconds, 1, 86400); text(value.label, 80, 0); return value; },

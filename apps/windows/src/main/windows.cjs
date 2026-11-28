@@ -5,6 +5,7 @@ const readline = require('node:readline');
 const { ChordDetector } = require('../shared/chord.cjs');
 const { APP_IDS } = require('../shared/security.cjs');
 const SYSTEM_NAMES = new Set(['system', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass', 'winlogon', 'svchost', 'dwm', 'memory compression', 'secure system']);
+const FOLDER_NAMES = Object.freeze({ downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', music: 'Music' });
 const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord']);
 function systemPaths(root = process.env.SystemRoot || 'C:\\Windows') {
   return {
@@ -57,6 +58,21 @@ class WindowsAdapter {
       child.once('error', () => reject(new Error('Windows не смогла запустить приложение.')));
       child.once('spawn', () => { child.unref(); resolve({ ok: true }); });
     });
+  }
+  launchCustom(filePath) {
+    this.requireWindows();
+    if (typeof filePath !== 'string' || !/^[A-Za-z]:\\[^*?"<>|\r\n]+\.exe$/i.test(filePath)) throw new Error('Сохранён только выбранный EXE-файл.');
+    return new Promise((resolve, reject) => {
+      const child = spawn(filePath, [], { detached: true, windowsHide: false, stdio: 'ignore', shell: false });
+      child.once('error', () => reject(new Error('Windows не смогла запустить сохранённое приложение.')));
+      child.once('spawn', () => { child.unref(); resolve({ ok: true }); });
+    });
+  }
+  openFolder(id, shell) {
+    this.requireWindows();
+    const folder = FOLDER_NAMES[id];
+    if (!folder) throw new Error('Папка не разрешена.');
+    return shell.openPath(path.join(process.env.USERPROFILE || '', folder));
   }
   startChord(onChord, onStatus) {
     this.requireWindows();

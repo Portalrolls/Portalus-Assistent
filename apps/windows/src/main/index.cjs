@@ -9,6 +9,7 @@ const { Reminders } = require('../shared/reminders.cjs');
 const { WindowsAdapter } = require('./windows.cjs');
 const { LocalAI } = require('./ai.cjs');
 const { Workspace } = require('./workspace.cjs');
+const { recordApp, recordUrl, addFavorite, addAlias } = require('../shared/memory.cjs');
 
 const ENTRY = path.join(__dirname, '..', 'renderer', 'index.html');
 const ENTRY_URL = pathToFileURL(ENTRY).href;
@@ -103,13 +104,16 @@ async function confirmation(title, message, detail, confirmText = 'Подтве�
   return result.response === 1;
 }
 function protectedPids() { return app.getAppMetrics().map(metric => metric.pid); }
+async function saveMemory(nextMemory) { await savePrefs(validatePrefs({ ...prefs, memory: nextMemory })); return prefs.memory; }
 async function dispatch(action, data) {
   switch (action) {
     case 'state': return snapshot();
     case 'toggle': showIsland(); return snapshot();
     case 'hide': window.hide(); return null;
     case 'settings.save': return savePrefs(data);
-    case 'apps.launch': await windows.launch(data.id, shell); return { ok: true };
+    case 'apps.launch': await windows.launch(data.id, shell); await saveMemory(recordApp(prefs.memory, data.id)); return { ok: true };
+    case 'folder.open': await windows.openFolder(data.id, shell); return { ok: true };
+    case 'memory.addFavorite': await saveMemory(addFavorite(prefs.memory, data.url)); return { ok: true };
     case 'processes.list': return windows.listProcesses(protectedPids());
     case 'processes.terminate': {
       if (processBusy) throw new Error('Подтверждение завершения уже открыто.');
@@ -133,13 +137,47 @@ async function dispatch(action, data) {
     case 'chat.send': {
       // Only USER text enters this deterministic parser. No response from AI is dispatched.
       const command = parseCommand(data.text);
-      if (command?.type === 'launch') { await windows.launch(command.id, shell); return { text: 'Приложение запущено.', command: true }; }
+      if (command?.type === 'launch') { await windows.launch(command.id, shell); await saveMemory(recordApp(prefs.memory, command.id)); return { text: 'Приложение запущено.', command: true }; }
+      if (command?.type === 'browser') {
+        if (!await confirmation('Открытие браузера', 'Открыть браузер?', 'Portalus откроет безопасную стартовую страницу Яндекса.', 'Открыть')) return { text: 'Открытие браузера отменено.', command: true };
+        await shell.openExternal('https://ya.ru'); await saveMemory(recordUrl(prefs.memory, 'https://ya.ru')); return { text: 'Браузер открыт.', command: true };
+      }
+      if (command?.type === 'tab') {
+        if (!await confirmation('Открытие вкладки', 'Открыть вкладку в браузере?', command.url, 'Открыть')) return { text: 'Открытие вкладки отменено.', command: true };
+        await shell.openExternal(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); return { text: 'Вкладка открыта.', command: true };
+      }
+      if (command?.type === 'folder') { await windows.openFolder(command.id, shell); return { text: 'Папка открыта.', command: true }; }
+      if (command?.type === 'remember-favorite') { await saveMemory(addFavorite(prefs.memory, command.url)); return { text: 'Ссылка добавлена в избранные треки.', command: true }; }
+      if (command?.type === 'remember-app') {
+        const picked = await dialog.showOpenDialog(window, { title: 'Выберите EXE для «' + command.name + '»', properties: ['openFile'], filters: [{ name: 'Приложения Windows', extensions: ['exe'] }] });
+        if (picked.canceled) return { text: 'Выбор приложения отменён.', command: true };
+        await saveMemory(addAlias(prefs.memory, command.name, picked.filePaths[0])); return { text: 'Приложение сохранено под именем «' + command.name + '».', command: true };
+      }
+      if (command?.type === 'named-launch') {
+        const key = command.name.toLocaleLowerCase('ru-RU'); const filePath = prefs.memory.aliases[key];
+        if (!filePath) return { text: 'Для «' + command.name + '» сначала скажите: «запомни приложение ' + command.name + '», затем выберите EXE.', command: true };
+        if (!await confirmation('Запуск приложения', 'Запустить «' + command.name + '»?', filePath, 'Запустить')) return { text: 'Запуск отменён.', command: true };
+        await windows.launchCustom(filePath); return { text: 'Приложение запущено.', command: true };
+      }
+      if (command?.type === 'favorites') {
+        if (!prefs.memory.favoriteTracks.length) return { text: 'Избранных треков пока нет. Добавьте HTTPS-ссылку голосом или в чате.', command: true };
+        if (!await confirmation('Избранные треки', 'Открыть избранные треки?', prefs.memory.favoriteTracks.join('\n'), 'Открыть')) return { text: 'Открытие отменено.', command: true };
+        for (const url of prefs.memory.favoriteTracks) await shell.openExternal(url);
+        return { text: 'Избранные треки открыты в браузере.', command: true };
+      }
+      if (command?.type === 'bundle') {
+        const ids = [...new Set(prefs.memory.recentApps)].filter(id => ['notepad', 'calculator', 'explorer', 'settings'].includes(id));
+        if (!ids.length) return { text: 'Сегодня через Portalus ещё не запускались приложения.', command: true };
+        if (!await confirmation('Рабочий набор', 'Запустить приложения, использованные сегодня через Portalus?', ids.join(', '), 'Запустить')) return { text: 'Запуск отменён.', command: true };
+        for (const id of ids) await windows.launch(id, shell);
+        return { text: 'Рабочий набор запущен.', command: true };
+      }
       if (command?.type === 'timer') { reminders.addTimer(command.seconds, 'Таймер'); emitState(); return { text: 'Таймер установлен.', command: true }; }
       if (command?.type === 'settings') return { text: 'Открываю настройки Portalus.', navigate: 'settings', command: true };
       if (command?.type === 'clear') { ai.clear(); return { text: 'История очищена.', clear: true, command: true }; }
       if (command?.type === 'search') {
         const confirmed = await confirmation('Открытие поиска', 'Открыть поиск в браузере?', 'DuckDuckGo получит текст запроса: ' + data.text.slice(0, 500), 'Открыть');
-        if (confirmed) await shell.openExternal(command.url);
+        if (confirmed) { await shell.openExternal(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); }
         return { text: confirmed ? 'Поиск открыт в браузере.' : 'Открытие поиска отменено.', command: true };
       }
       return ai.chat(data.text);
@@ -185,7 +223,7 @@ async function dispatch(action, data) {
     }
     case 'external.open': {
       if (!await confirmation('Внешняя ссылка', 'Открыть ссылку в браузере?', data.url, 'Открыть')) return { cancelled: true };
-      await shell.openExternal(data.url); return { ok: true };
+      await shell.openExternal(data.url); await saveMemory(recordUrl(prefs.memory, data.url)); return { ok: true };
     }
     default: throw new Error('Операция не разрешена.');
   }

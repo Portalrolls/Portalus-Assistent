@@ -1,9 +1,23 @@
 'use strict';
 
 const aliases = Object.freeze({ 'блокнот': 'notepad', 'notepad': 'notepad', 'калькулятор': 'calculator', 'calculator': 'calculator', 'проводник': 'explorer', 'explorer': 'explorer', 'настройки windows': 'settings' });
+const folders = Object.freeze({ 'загрузки': 'downloads', 'downloads': 'downloads', 'документы': 'documents', 'documents': 'documents', 'рабочий стол': 'desktop', 'desktop': 'desktop', 'музыка': 'music', 'music': 'music' });
 function parseCommand(input) {
   if (typeof input !== 'string') return null;
-  const text = input.trim().toLowerCase();
+  const text = input.trim().toLowerCase().replace(/^portalus[,:]?\s+/, '');
+  if (/^(?:открой|запусти)\s+браузер$/.test(text)) return { type: 'browser' };
+  const tab = /^(?:открой|запусти)\s+(?:вкладку|сайт)\s+(https:\/\/[^\s]+)$/i.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (tab) return { type: 'tab', url: tab[1] };
+  if (/^(?:открой|запусти|покажи)\s+(?:мои\s+)?(?:любимые\s+треки|любимую\s+музыку)$/.test(text)) return { type: 'favorites' };
+  if (/^(?:запусти|открой)\s+(?:мой\s+)?(?:рабочий набор|всё сегодня|все приложения за сегодня)$/.test(text)) return { type: 'bundle' };
+  const rememberTrack = /^(?:запомни|добавь в избранное)\s+(?:любимый трек\s+)?(https:\/\/[^\s]+)$/i.exec(input.trim());
+  if (rememberTrack) return { type: 'remember-favorite', url: rememberTrack[1] };
+  const rememberApp = /^(?:запомни|добавь)\s+приложение\s+([\p{L}\p{N} _-]{1,40})$/iu.exec(input.trim());
+  if (rememberApp) return { type: 'remember-app', name: rememberApp[1].trim() };
+  const folder = /^(?:открой|покажи)\s+(?:папку\s+)?(.+)$/i.exec(text);
+  if (folder && Object.hasOwn(folders, folder[1])) return { type: 'folder', id: folders[folder[1]] };
+  const namedLaunch = /^(?:открой|запусти|open|launch)\s+([\p{L}\p{N} _-]{1,40})$/iu.exec(text);
+  if (namedLaunch && !Object.hasOwn(aliases, namedLaunch[1])) return { type: 'named-launch', name: namedLaunch[1].trim() };
   const launch = /^(?:открой|запусти|open|launch)\s+(.+)$/.exec(text);
   if (launch && Object.hasOwn(aliases, launch[1])) return { type: 'launch', id: aliases[launch[1]] };
   const timer = /^(?:таймер|timer)\s+(\d{1,5})\s*(сек(?:унд[аы]?)?|с|s|мин(?:ут[аы]?)?|м|min)?$/.exec(text);
