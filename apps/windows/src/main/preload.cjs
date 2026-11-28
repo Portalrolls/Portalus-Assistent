@@ -1,0 +1,23 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+const actions = new Set(['state', 'toggle', 'hide', 'settings.save', 'apps.launch', 'processes.list', 'processes.terminate', 'timers.add', 'alarms.add', 'reminders.cancel', 'ollama.models', 'chat.send', 'chat.clear', 'voice.speak', 'voice.listen', 'image.generate', 'workspace.choose', 'file.create', 'site.create', 'external.open']);
+contextBridge.exposeInMainWorld('portalus', Object.freeze({
+  request: async (action, data = {}) => {
+    if (!actions.has(action)) throw new Error('Операция не разрешена.');
+    const result = await ipcRenderer.invoke('portalus:request', { action, data });
+    if (!result || !result.ok) throw new Error(result?.error || 'Операция не выполнена.');
+    return result.value;
+  },
+  onState: callback => {
+    if (typeof callback !== 'function') throw new Error('Ожидался обработчик.');
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('portalus:state', listener);
+    return () => ipcRenderer.removeListener('portalus:state', listener);
+  },
+  onReminder: callback => {
+    if (typeof callback !== 'function') throw new Error('Ожидался обработчик.');
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('portalus:reminder', listener);
+    return () => ipcRenderer.removeListener('portalus:reminder', listener);
+  }
+}));

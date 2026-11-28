@@ -1,0 +1,98 @@
+'use strict';
+
+const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
+const THEMES = Object.freeze(['black', 'white', 'lavender']);
+const DEFAULT_PREFS = Object.freeze({
+  theme: 'black', accent: '#B8ACFF', glass: true, neumorphism: false,
+  reducedMotion: false, autostart: false, shortcut: 'F8+G',
+  ollamaEndpoint: 'http://127.0.0.1:11434', model: '',
+  imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false
+});
+
+function fail(message) { throw new Error(message); }
+function object(value, keys) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) fail('Ожидался объект параметров.');
+  for (const key of Object.keys(value)) if (!keys.includes(key)) fail('Недопустимый параметр: ' + key);
+  return value;
+}
+function text(value, max, min = 1) {
+  if (typeof value !== 'string' || value.length < min || value.length > max || value.includes('\0')) fail('Недопустимая длина текста.');
+  return value;
+}
+function integer(value, min, max) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) fail('Недопустимое число.');
+  return value;
+}
+function privateHost(host) {
+  if (host === 'localhost' || host === '[::1]') return true;
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+  const parts = host.split('.').map(Number);
+  if (parts.some(x => x > 255)) return false;
+  return parts[0] === 127 || parts[0] === 10 ||
+    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+    (parts[0] === 192 && parts[1] === 168);
+}
+function endpoint(value, localOnly = false) {
+  text(value, 240);
+  // Reject even empty userinfo/query/hash markers, encoded host tricks and whitespace.
+  if (/[\s\\@?#]/.test(value)) fail('Адрес не может содержать пароль, query, hash или пробелы.');
+  let url;
+  try { url = new URL(value); } catch { fail('Некорректный адрес сервера.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') fail('Укажите только HTTP(S) origin: протокол, адрес и порт.');
+  if (!privateHost(url.hostname) && (localOnly || url.protocol !== 'https:')) fail('HTTP разрешён только для loopback/частной сети; внешний сервер требует HTTPS.');
+  return url.origin;
+}
+function fileName(value) {
+  text(value, 100);
+  if (!/^[A-Za-z0-9А-Яа-яЁё _.-]+\.(?:txt|md|html|css|js|json|svg)$/u.test(value) || value.startsWith('.') || /\.\./.test(value) || /[. ]$/.test(value)) fail('Укажите безопасное имя файла с расширением txt, md, html, css, js, json или svg.');
+  const stem = value.split('.')[0].trim().toUpperCase();
+  if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem)) fail('Это имя зарезервировано Windows.');
+  return value;
+}
+function projectName(value) {
+  text(value, 64);
+  if (!/^[A-Za-z0-9А-Яа-яЁё][A-Za-z0-9А-Яа-яЁё _-]*$/u.test(value) || /[ ]$/.test(value)) fail('Используйте буквы, цифры, пробел, дефис или подчёркивание.');
+  if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(value)) fail('Это имя зарезервировано Windows.');
+  return value;
+}
+function prefs(value) {
+  object(value, Object.keys(DEFAULT_PREFS));
+  const next = { ...DEFAULT_PREFS, ...value };
+  if (!THEMES.includes(next.theme)) fail('Неизвестная тема.');
+  if (!/^#[0-9A-Fa-f]{6}$/.test(next.accent)) fail('Некорректный цвет.');
+  for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
+  if (!['F8+G', 'Ctrl+Shift+Space'].includes(next.shortcut)) fail('Неизвестное сочетание.');
+  next.ollamaEndpoint = endpoint(next.ollamaEndpoint);
+  next.imageEndpoint = endpoint(next.imageEndpoint, true);
+  text(next.model, 120, 0);
+  if (/[\r\n]/.test(next.model)) fail('Некорректное имя модели.');
+  return next;
+}
+const SCHEMAS = Object.freeze({
+  'state': value => object(value, []),
+  'toggle': value => object(value, []),
+  'hide': value => object(value, []),
+  'settings.save': value => prefs(value),
+  'apps.launch': value => { object(value, ['id']); if (!APP_IDS.includes(value.id)) fail('Приложение не входит в белый список.'); return value; },
+  'processes.list': value => object(value, []),
+  'processes.terminate': value => { object(value, ['pid', 'started']); integer(value.pid, 5, 2147483647); if (!/^\d{10,22}$/.test(text(value.started, 22))) fail('Некорректная идентичность процесса.'); return value; },
+  'timers.add': value => { object(value, ['seconds', 'label']); integer(value.seconds, 1, 86400); text(value.label, 80, 0); return value; },
+  'alarms.add': value => { object(value, ['time', 'label']); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(text(value.time, 5))) fail('Укажите время HH:MM.'); text(value.label, 80, 0); return value; },
+  'reminders.cancel': value => { object(value, ['id']); text(value.id, 50); return value; },
+  'ollama.models': value => object(value, []),
+  'chat.send': value => { object(value, ['text']); text(value.text, 8000); return value; },
+  'chat.clear': value => object(value, []),
+  'voice.speak': value => { object(value, ['text']); text(value.text, 8000); return value; },
+  'voice.listen': value => object(value, []),
+  'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
+  'workspace.choose': value => object(value, []),
+  'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
+  'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
+  'external.open': value => { object(value, ['url']); text(value.url, 2000); const u = new URL(value.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('Разрешены только HTTP(S) ссылки без credentials.'); return { url: u.href }; }
+});
+function validateRequest(request) {
+  object(request, ['action', 'data']);
+  if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
+  return { action: request.action, data: SCHEMAS[request.action](request.data) };
+}
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, fileName, projectName, prefs, validateRequest };

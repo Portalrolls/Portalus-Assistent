@@ -1,0 +1,261 @@
+'use strict';
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, screen, globalShortcut, shell, nativeImage, session } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const { pathToFileURL } = require('node:url');
+const { DEFAULT_PREFS, prefs: validatePrefs, validateRequest } = require('../shared/security.cjs');
+const { parseCommand } = require('../shared/commands.cjs');
+const { Reminders } = require('../shared/reminders.cjs');
+const { WindowsAdapter } = require('./windows.cjs');
+const { LocalAI } = require('./ai.cjs');
+const { Workspace } = require('./workspace.cjs');
+
+const ENTRY = path.join(__dirname, '..', 'renderer', 'index.html');
+const ENTRY_URL = pathToFileURL(ENTRY).href;
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'";
+let window = null;
+let tray = null;
+let expanded = false;
+let quitting = false;
+let prefs = { ...DEFAULT_PREFS };
+let shortcutStatus = 'Сочетание ещё не настроено';
+let resizeTimer = null;
+let reminderInterval = null;
+let processBusy = false;
+let voiceBusy = false;
+let fileBusy = false;
+let lastReminder = null;
+const windows = new WindowsAdapter();
+const ai = new LocalAI(() => prefs);
+const workspace = new Workspace();
+const reminders = new Reminders(item => {
+  lastReminder = item;
+  if (Notification.isSupported()) new Notification({ title: 'Portalus · ' + item.label, body: item.kind === 'alarm' ? 'Наступило время будильника.' : 'Таймер завершён.', silent: false }).show();
+  if (window && !window.isDestroyed()) window.webContents.send('portalus:reminder', item);
+  if (window?.isVisible()) showIsland(true, false);
+  else { positionWindow(true); expanded = true; window?.showInactive(); emitState(); }
+});
+function snapshot() {
+  return {
+    expanded, prefs, platform: process.platform, packaged: app.isPackaged,
+    shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
+    lastReminder, chatBusy: ai.chatBusy,
+    capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: false },
+    mediaMessage: 'GSMTC-мост в этой версии не установлен. Метаданные и управление чужими плеерами недоступны.'
+  };
+}
+function emitState() { if (window && !window.isDestroyed()) window.webContents.send('portalus:state', snapshot()); }
+function positionWindow(isExpanded, reposition = true) {
+  if (!window || window.isDestroyed()) return;
+  const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
+  const area = display.workArea;
+  const width = Math.min(isExpanded ? 720 : 340, area.width - 16);
+  const height = Math.min(isExpanded ? 674 : 90, area.height - 16);
+  window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
+}
+function showIsland(next = !expanded, focus = true) {
+  if (!window || window.isDestroyed()) return;
+  clearTimeout(resizeTimer);
+  expanded = next;
+  if (expanded) positionWindow(true);
+  emitState();
+  if (expanded && focus) window.show();
+  else window.showInactive();
+  if (!expanded) resizeTimer = setTimeout(() => positionWindow(false, false), prefs.reducedMotion ? 0 : 270);
+}
+function setupShortcut() {
+  globalShortcut.unregisterAll();
+  windows.stopChord();
+  if (prefs.shortcut === 'F8+G') {
+    if (process.platform !== 'win32') shortcutStatus = 'F8+G работает только в Windows; используйте трей.';
+    else windows.startChord(() => showIsland(window?.isVisible() ? !expanded : true), status => { shortcutStatus = status; emitState(); });
+  } else {
+    const registered = globalShortcut.register('CommandOrControl+Shift+Space', () => showIsland(window?.isVisible() ? !expanded : true));
+    shortcutStatus = registered ? 'Ctrl+Shift+Space · зарегистрировано' : 'Сочетание занято. Откройте остров из трея.';
+  }
+  emitState();
+}
+async function loadPrefs() {
+  try { prefs = validatePrefs(JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'))); } catch { prefs = { ...DEFAULT_PREFS }; }
+  if (process.platform === 'win32' && app.isPackaged) prefs.autostart = app.getLoginItemSettings().openAtLogin;
+  else prefs.autostart = false;
+}
+async function savePrefs(next) {
+  if (next.autostart && !(process.platform === 'win32' && app.isPackaged)) throw new Error('Автозапуск доступен в установленной Windows-сборке, не в dev-режиме.');
+  if (process.platform === 'win32' && app.isPackaged) {
+    app.setLoginItemSettings({ openAtLogin: next.autostart, enabled: next.autostart, path: process.execPath, args: ['--background'], name: 'Portalus Island' });
+    next.autostart = app.getLoginItemSettings().openAtLogin;
+  }
+  const directory = app.getPath('userData');
+  await fs.mkdir(directory, { recursive: true });
+  const target = path.join(directory, 'preferences.json');
+  await fs.writeFile(target + '.tmp', JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+  await fs.rename(target + '.tmp', target);
+  const changedEndpoint = next.ollamaEndpoint !== prefs.ollamaEndpoint || next.model !== prefs.model;
+  const changedShortcut = next.shortcut !== prefs.shortcut;
+  prefs = next;
+  if (changedEndpoint) ai.clear();
+  if (changedShortcut) setupShortcut();
+  emitState(); return snapshot();
+}
+async function confirmation(title, message, detail, confirmText = 'Подтвердить') {
+  const result = await dialog.showMessageBox(window, { type: 'warning', title, message, detail, buttons: ['Отмена', confirmText], defaultId: 0, cancelId: 0, noLink: true });
+  return result.response === 1;
+}
+function protectedPids() { return app.getAppMetrics().map(metric => metric.pid); }
+async function dispatch(action, data) {
+  switch (action) {
+    case 'state': return snapshot();
+    case 'toggle': showIsland(); return snapshot();
+    case 'hide': window.hide(); return null;
+    case 'settings.save': return savePrefs(data);
+    case 'apps.launch': await windows.launch(data.id, shell); return { ok: true };
+    case 'processes.list': return windows.listProcesses(protectedPids());
+    case 'processes.terminate': {
+      if (processBusy) throw new Error('Подтверждение завершения уже открыто.');
+      processBusy = true;
+      try {
+        const list = await windows.listProcesses(protectedPids());
+        const selected = list.find(row => row.pid === data.pid && row.started === data.started);
+        if (!selected || !selected.canTerminate) throw new Error('Процесс недоступен или защищён. Обновите список.');
+        const yes = await confirmation('Завершение процесса', 'Завершить «' + selected.name + '»?', 'PID ' + selected.pid + '. Несохранённые данные могут быть потеряны. Привилегии администратора не запрашиваются.', 'Завершить');
+        if (!yes) return { cancelled: true };
+        if (protectedPids().includes(data.pid)) throw new Error('Нельзя завершить процесс Portalus.');
+        await windows.terminate(data.pid, data.started);
+        return { ok: true };
+      } finally { processBusy = false; }
+    }
+    case 'timers.add': { const item = reminders.addTimer(data.seconds, data.label); emitState(); return item; }
+    case 'alarms.add': { const item = reminders.addAlarm(data.time, data.label); emitState(); return item; }
+    case 'reminders.cancel': reminders.cancel(data.id); emitState(); return null;
+    case 'ollama.models': return ai.models();
+    case 'chat.clear': ai.clear(); return null;
+    case 'chat.send': {
+      // Only USER text enters this deterministic parser. No response from AI is dispatched.
+      const command = parseCommand(data.text);
+      if (command?.type === 'launch') { await windows.launch(command.id, shell); return { text: 'Приложение запущено.', command: true }; }
+      if (command?.type === 'timer') { reminders.addTimer(command.seconds, 'Таймер'); emitState(); return { text: 'Таймер установлен.', command: true }; }
+      if (command?.type === 'settings') return { text: 'Открываю настройки Portalus.', navigate: 'settings', command: true };
+      if (command?.type === 'clear') { ai.clear(); return { text: 'История очищена.', clear: true, command: true }; }
+      if (command?.type === 'search') {
+        const confirmed = await confirmation('Открытие поиска', 'Открыть поиск в браузере?', 'DuckDuckGo получит текст запроса: ' + data.text.slice(0, 500), 'Открыть');
+        if (confirmed) await shell.openExternal(command.url);
+        return { text: confirmed ? 'Поиск открыт в браузере.' : 'Открытие поиска отменено.', command: true };
+      }
+      return ai.chat(data.text);
+    }
+    case 'voice.speak': {
+      if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
+      voiceBusy = true; try { return await windows.run('speak', [], { text: data.text }, 120000); } finally { voiceBusy = false; }
+    }
+    case 'voice.listen': {
+      windows.requireWindows();
+      if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
+      voiceBusy = true;
+      try {
+        if (!await confirmation('Голосовой ввод', 'Включить микрофон на одну фразу?', 'Windows SAPI использует микрофон по умолчанию до 12 секунд ожидания. Аудио не сохраняется. Язык зависит от установленного распознавателя Windows. Текст появится в поле и не отправится автоматически.', 'Начать')) return { cancelled: true };
+        return await windows.run('listen', [], null, 25000);
+      } finally { voiceBusy = false; }
+    }
+    case 'image.generate': return ai.image(data.prompt);
+    case 'workspace.choose': {
+      if (fileBusy) throw new Error('Файловая операция уже идёт.');
+      fileBusy = true;
+      try {
+        const result = await dialog.showOpenDialog(window, { title: 'Разрешить создание новых файлов только в этой папке', properties: ['openDirectory', 'createDirectory'] });
+        if (result.canceled) return { cancelled: true };
+        await workspace.approve(result.filePaths[0]); emitState(); return { path: workspace.root };
+      } finally { fileBusy = false; }
+    }
+    case 'file.create':
+    case 'site.create': {
+      if (fileBusy) throw new Error('Файловая операция уже идёт.');
+      fileBusy = true;
+      try {
+        const root = await workspace.verify();
+        const isSite = action === 'site.create';
+        const detail = 'Папка: ' + root + '\nИмя: ' + data.name + '\n' + (isSite ? 'Новый статический сайт: index.html и style.css.' : 'Размер UTF-8: ' + Buffer.byteLength(data.content) + ' байт.') + '\nСуществующие файлы не перезаписываются. Код не запускается.\n\nПредпросмотр:\n' + data.content.slice(0, 700);
+        if (!await confirmation('Создание ' + (isSite ? 'сайта' : 'файла'), 'Сохранить новый ' + (isSite ? 'проект' : 'файл') + '?', detail, 'Создать')) return { cancelled: true };
+        return isSite ? await workspace.createSite(data.name, data.title, data.content) : await workspace.createFile(data.name, data.content);
+      } catch (error) {
+        if (error.code === 'EEXIST') throw new Error('Такое имя уже существует. Перезапись запрещена.');
+        if (error.code) throw new Error('Не удалось создать файл. Проверьте папку и права доступа.');
+        throw error;
+      } finally { fileBusy = false; }
+    }
+    case 'external.open': {
+      if (!await confirmation('Внешняя ссылка', 'Открыть ссылку в браузере?', data.url, 'Открыть')) return { cancelled: true };
+      await shell.openExternal(data.url); return { ok: true };
+    }
+    default: throw new Error('Операция не разрешена.');
+  }
+}
+function setupSecurity() {
+  const ownSession = session.fromPartition('portalus-ephemeral');
+  ownSession.webRequest.onHeadersReceived((details, callback) => callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP] } }));
+  ownSession.setPermissionCheckHandler((webContents, permission) => webContents === window?.webContents && permission === 'media' && webContents.getURL() === ENTRY_URL);
+  ownSession.setPermissionRequestHandler(async (webContents, permission, callback, details) => {
+    if (webContents !== window?.webContents || permission !== 'media' || webContents.getURL() !== ENTRY_URL || details.mediaTypes?.some(type => type !== 'audio')) return callback(false);
+    try {
+      const approved = await confirmation('Разрешение микрофона', 'Разрешить доступ к микрофону для названий аудиоустройств?', 'Поток будет сразу закрыт после получения списка. Наличие устройства не означает, что оно используется другим приложением.', 'Разрешить');
+      callback(approved);
+    } catch { callback(false); }
+  });
+  ownSession.setDevicePermissionHandler(() => false);
+  ownSession.on('will-download', event => event.preventDefault());
+  ipcMain.handle('portalus:request', async (event, request) => {
+    try {
+      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== ENTRY_URL) throw new Error('Источник IPC не разрешён.');
+      const { action, data } = validateRequest(request);
+      return { ok: true, value: await dispatch(action, data) };
+    } catch (error) { return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : 'Операция не выполнена.' }; }
+  });
+}
+function createWindow() {
+  window = new BrowserWindow({
+    width: 340, height: 90, frame: false, transparent: true, backgroundColor: '#00000000',
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, show: false, hasShadow: false,
+    title: 'Portalus Island', icon: path.join(__dirname, '..', '..', 'assets', 'portalus.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true,
+      sandbox: true, webSecurity: true, allowRunningInsecureContent: false,
+      webviewTag: false, devTools: !app.isPackaged, partition: 'portalus-ephemeral', spellcheck: false, backgroundThrottling: false
+    }
+  });
+  window.setAlwaysOnTop(true, 'floating');
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.webContents.on('will-redirect', event => event.preventDefault());
+  window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
+  window.webContents.on('did-finish-load', () => { positionWindow(false); emitState(); if (!process.argv.includes('--background')) window.showInactive(); });
+  window.loadFile(ENTRY);
+}
+function createTray() {
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'assets', process.platform === 'win32' ? 'portalus.ico' : 'portalus.png'));
+  tray = new Tray(icon);
+  tray.setToolTip('Portalus Island · F8+G');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Открыть остров', click: () => showIsland(true) },
+    { label: 'Свернуть до овала', click: () => showIsland(false, false) },
+    { label: 'Скрыть · продолжить в фоне', click: () => window.hide() },
+    { type: 'separator' },
+    { label: 'Выход', click: () => { quitting = true; app.quit(); } }
+  ]));
+  tray.on('click', () => showIsland(window?.isVisible() ? !expanded : true));
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.setName('Portalus Island');
+  app.on('second-instance', () => showIsland(true));
+  app.whenReady().then(async () => {
+    await loadPrefs(); setupSecurity(); createWindow(); createTray(); setupShortcut();
+    screen.on('display-metrics-changed', () => positionWindow(expanded, false));
+    screen.on('display-removed', () => positionWindow(expanded));
+    reminderInterval = setInterval(() => { const due = reminders.tick(); if (due.length) emitState(); }, 500);
+    app.on('activate', () => showIsland(true));
+  }).catch(error => { dialog.showErrorBox('Portalus', 'Не удалось запустить приложение: ' + error.message); app.quit(); });
+  app.on('window-all-closed', () => { /* Tray owns the application lifetime. */ });
+  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); });
+}

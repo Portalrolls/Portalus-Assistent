@@ -1,0 +1,31 @@
+{
+  "name": "portalus-island-windows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portalus Island — privacy-first Windows desktop assistant",
+  "main": "src/main/index.cjs",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=22", "pnpm": "9.x" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "check": "node scripts/check.cjs",
+    "build:win": "electron-builder --win nsis --x64",
+    "build:dir": "electron-builder --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12"
+  },
+  "pnpm": { "onlyBuiltDependencies": ["electron", "esbuild"] },
+  "build": {
+    "appId": "com.portalus.island",
+    "productName": "Portalus Island",
+    "asar": true,
+    "directories": { "output": "dist" },
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/portalus.ico" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "deleteAppDataOnUninstall": false },
+    "artifactName": "Portalus-Island-${version}-${arch}.${ext}"
+  }
+}

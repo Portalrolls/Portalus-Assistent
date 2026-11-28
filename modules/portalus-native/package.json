@@ -1,0 +1,8 @@
+{
+  "name": "portalus-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Public API native adapters for Portalus Island",
+  "main": "index.js",
+  "peerDependencies": { "expo": "*", "expo-modules-core": "*" }
+}

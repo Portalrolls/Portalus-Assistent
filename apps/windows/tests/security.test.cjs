@@ -1,0 +1,29 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ChordDetector } = require('../src/shared/chord.cjs');
+const { endpoint, validateRequest } = require('../src/shared/security.cjs');
+
+test('F8+G triggers only on overlapping fresh hold and release', () => {
+  const chord = new ChordDetector({ debounceMs: 180 });
+  assert.equal(chord.sample(false, false, 1), false);
+  assert.equal(chord.sample(true, false, 2), false);
+  assert.equal(chord.sample(true, true, 3), true);
+  assert.equal(chord.sample(true, true, 4), false);
+  assert.equal(chord.sample(false, false, 5), false);
+  assert.equal(chord.sample(false, true, 6), false);
+  assert.equal(chord.sample(false, false, 7), false);
+});
+
+test('endpoint accepts private HTTP and rejects public HTTP or credentials', () => {
+  assert.equal(endpoint('http://127.0.0.1:11434/'), 'http://127.0.0.1:11434');
+  assert.throws(() => endpoint('http://public.example/'));
+  assert.throws(() => endpoint('https://user:pass@example.com/'));
+  assert.throws(() => endpoint('https://example.com/api'));
+});
+
+test('request schema rejects arbitrary operations and shell-like process values', () => {
+  assert.throws(() => validateRequest({ action: 'child_process', data: {} }));
+  assert.throws(() => validateRequest({ action: 'processes.terminate', data: { pid: 'taskkill', started: '1234567890' } }));
+  assert.deepEqual(validateRequest({ action: 'apps.launch', data: { id: 'notepad' } }), { action: 'apps.launch', data: { id: 'notepad' } });
+});

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="portalus_accessibility_label">Portalus volume shortcut</string>
+  <string name="portalus_accessibility_description">Optional: press both volume buttons together to show or hide an already-running Portalus Island. Portalus does not read screen content, automate other apps, or record key events. Ordinary volume presses remain available; the second press of a successful chord is consumed.</string>
+  <string name="portalus_notification_access_label">Portalus Island notifications</string>
+  <string name="portalus_service_channel">Portalus Island</string>
+  <string name="portalus_service_title">Portalus Island is running</string>
+  <string name="portalus_service_text">Tap to open Portalus. Use Stop to remove the island.</string>
+  <string name="portalus_service_stop">Stop</string>
+</resources>
