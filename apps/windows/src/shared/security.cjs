@@ -89,6 +89,7 @@ const SCHEMAS = Object.freeze({
   'chat.clear': value => object(value, []),
   'voice.speak': value => { object(value, ['text']); text(value.text, 8000); return value; },
   'voice.listen': value => object(value, []),
+  'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },

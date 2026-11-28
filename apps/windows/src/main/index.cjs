@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, screen, globalShortcut, shell, nativeImage, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, screen, desktopCapturer, globalShortcut, shell, nativeImage, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -9,7 +9,7 @@ const { Reminders } = require('../shared/reminders.cjs');
 const { WindowsAdapter } = require('./windows.cjs');
 const { LocalAI } = require('./ai.cjs');
 const { Workspace } = require('./workspace.cjs');
-const { recordApp, recordUrl, addFavorite, addAlias } = require('../shared/memory.cjs');
+const { recordApp, recordUrl, addFavorite, addAlias, rememberProfile, rememberNote, clearProfileMemory } = require('../shared/memory.cjs');
 
 const ENTRY = path.join(__dirname, '..', 'renderer', 'index.html');
 const ENTRY_URL = pathToFileURL(ENTRY).href;
@@ -25,6 +25,7 @@ let reminderInterval = null;
 let processBusy = false;
 let voiceBusy = false;
 let fileBusy = false;
+let screenBusy = false;
 let lastReminder = null;
 const windows = new WindowsAdapter();
 const ai = new LocalAI(() => prefs);
@@ -148,6 +149,16 @@ async function dispatch(action, data) {
       }
       if (command?.type === 'folder') { await windows.openFolder(command.id, shell); return { text: 'Папка открыта.', command: true }; }
       if (command?.type === 'remember-favorite') { await saveMemory(addFavorite(prefs.memory, command.url)); return { text: 'Ссылка добавлена в избранные треки.', command: true }; }
+      if (command?.type === 'profile-name') { await saveMemory(rememberProfile(prefs.memory, command.field, command.value)); return { text: command.field === 'userName' ? 'Буду обращаться к вам как «' + command.value + '».' : 'Можете называть меня «' + command.value + '».', command: true }; }
+      if (command?.type === 'remember-note') { await saveMemory(rememberNote(prefs.memory, command.kind, command.value)); return { text: 'Запомнил это как пользовательский шаблон. Его можно удалить командой «забудь всё».', command: true }; }
+      if (command?.type === 'memory-summary') {
+        const profile = prefs.memory.profile; const name = profile.userName || 'имя не задано';
+        return { text: 'Профиль: пользователь — ' + name + ', имя помощника — ' + profile.assistantName + '. Шаблонов: ' + (profile.routines.length + profile.preferences.length + profile.important.length) + '. Избранных ссылок: ' + prefs.memory.favoriteTracks.length + '. Приложений в локальной истории: ' + prefs.memory.recentApps.length + '.', command: true };
+      }
+      if (command?.type === 'memory-clear') {
+        if (!await confirmation('Очистка памяти', 'Удалить профиль, правила и пользовательские предпочтения?', 'История приложений и избранные ссылки сохранятся. Чат и аудио не являются долговременной памятью.', 'Удалить профиль')) return { text: 'Очистка памяти отменена.', command: true };
+        await saveMemory(clearProfileMemory(prefs.memory)); return { text: 'Профиль и шаблоны удалены.', command: true };
+      }
       if (command?.type === 'remember-app') {
         const picked = await dialog.showOpenDialog(window, { title: 'Выберите EXE для «' + command.name + '»', properties: ['openFile'], filters: [{ name: 'Приложения Windows', extensions: ['exe'] }] });
         if (picked.canceled) return { text: 'Выбор приложения отменён.', command: true };
@@ -194,6 +205,16 @@ async function dispatch(action, data) {
         if (!await confirmation('Голосовой ввод', 'Включить микрофон на одну фразу?', 'Windows SAPI использует микрофон по умолчанию до 12 секунд ожидания. Аудио не сохраняется. Язык зависит от установленного распознавателя Windows. Текст появится в поле и не отправится автоматически.', 'Начать')) return { cancelled: true };
         return await windows.run('listen', [], null, 25000);
       } finally { voiceBusy = false; }
+    }
+    case 'screen.capture': {
+      if (screenBusy) throw new Error('Анализ экрана уже выполняется.');
+      if (!await confirmation('Снимок экрана', 'Разрешить Portalus один снимок экрана?', 'Снимок будет передан только на настроенный Ollama-сервер для ответа на ваш вопрос. Файл не сохраняется и непрерывная запись не включается.', 'Сделать снимок')) return { cancelled: true };
+      screenBusy = true;
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1600, height: 1000 }, fetchWindowIcons: false });
+        const source = sources[0]; if (!source?.thumbnail || source.thumbnail.isEmpty()) throw new Error('Экран недоступен.');
+        return await ai.describeScreen(data.question, source.thumbnail.toPNG().toString('base64'));
+      } finally { screenBusy = false; }
     }
     case 'image.generate': return ai.image(data.prompt);
     case 'workspace.choose': {

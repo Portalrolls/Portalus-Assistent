@@ -12,6 +12,18 @@ function parseCommand(input) {
   if (/^(?:запусти|открой)\s+(?:мой\s+)?(?:рабочий набор|всё сегодня|все приложения за сегодня)$/.test(text)) return { type: 'bundle' };
   const rememberTrack = /^(?:запомни|добавь в избранное)\s+(?:любимый трек\s+)?(https:\/\/[^\s]+)$/i.exec(input.trim());
   if (rememberTrack) return { type: 'remember-favorite', url: rememberTrack[1] };
+  const userName = /^(?:запомни,?\s+)?(?:меня зовут|называй меня)\s+([\p{L}\p{N} _-]{1,60})$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (userName) return { type: 'profile-name', field: 'userName', value: userName[1].trim() };
+  const assistantName = /^(?:запомни,?\s+)?(?:называй себя|тебя зовут)\s+([\p{L}\p{N} _-]{1,60})$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (assistantName) return { type: 'profile-name', field: 'assistantName', value: assistantName[1].trim() };
+  if (/^(?:что ты помнишь|покажи память|покажи профиль)$/.test(text)) return { type: 'memory-summary' };
+  if (/^(?:забудь всё|очисти долговременную память|удали мою память)$/.test(text)) return { type: 'memory-clear' };
+  const routine = /^(?:запомни|сохрани)\s+(?:правило|шаблон|предпочтение)\s+(.{1,240})$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (routine) return { type: 'remember-note', kind: 'routines', value: routine[1].trim() };
+  const important = /^(?:запомни|сохрани)\s+(?:важно|важный процесс)\s+(.{1,240})$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (important) return { type: 'remember-note', kind: 'important', value: important[1].trim() };
+  const preference = /^(?:запомни|сохрани)\s+(?:что я люблю|моё предпочтение)\s+(.{1,240})$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (preference) return { type: 'remember-note', kind: 'preferences', value: preference[1].trim() };
   const rememberApp = /^(?:запомни|добавь)\s+приложение\s+([\p{L}\p{N} _-]{1,40})$/iu.exec(input.trim());
   if (rememberApp) return { type: 'remember-app', name: rememberApp[1].trim() };
   const folder = /^(?:открой|покажи)\s+(?:папку\s+)?(.+)$/i.exec(text);
