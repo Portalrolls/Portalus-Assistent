@@ -1,13 +1,24 @@
 package expo.modules.portalus
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.net.Uri
+import android.os.Build
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,200 +34,264 @@ internal class PortalusIslandView(
 ) : LinearLayout(context) {
   var expanded = false
     private set
+  private val header = LinearLayout(context)
   private val body = LinearLayout(context)
   private val mediaLabel = TextView(context)
   private val accessLabel = TextView(context)
-  private val notificationRows = LinearLayout(context)
-  private val playButton = Button(context)
-  private val arrow = TextView(context)
+  private val rows = LinearLayout(context)
+  private val signal = Glyph("music")
+  private val chevron = Glyph("down")
   private val scroll = ScrollView(context)
-  private var foregroundColor = Color.WHITE
-  private var accentColor = Color.rgb(137, 112, 255)
+  private var ink = Color.WHITE
+  private var muted = Color.LTGRAY
+  private var accent = Color.WHITE
   private var lastNotifications: List<Map<String, String>>? = null
-  private var mediaButtons = mutableListOf<Button>()
+  private val previous = mediaButton("Предыдущий", "previous")
+  private val play = mediaButton("Играть", "playPause")
+  private val next = mediaButton("Следующий", "next")
+  private val accessButton = button("Разрешить доступ") { PortalusRuntime.openSettings(context, "notifications") }
 
   init {
     orientation = VERTICAL
-    setPadding(dp(12), dp(6), dp(12), dp(8))
-    elevation = dp(8).toFloat()
-    val header = LinearLayout(context).apply {
-      gravity = Gravity.CENTER_VERTICAL
-      minimumHeight = dp(32)
-      isClickable = true
-      contentDescription = "Portalus Island. Tap to expand or collapse."
-    }
-    var downX = 0f; var downY = 0f; var moved = false
-    header.setOnTouchListener { view, event ->
-      when (event.actionMasked) {
-        MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; moved = false; true }
-        MotionEvent.ACTION_MOVE -> {
-          val dx = event.rawX - downX; val dy = event.rawY - downY
-          if (!moved && kotlin.math.abs(dx) + kotlin.math.abs(dy) > dp(6)) moved = true
-          if (moved) { onMove(dx, dy); downX = event.rawX; downY = event.rawY }
-          true
-        }
-        MotionEvent.ACTION_UP -> { if (!moved) { view.performClick(); setExpanded(!expanded) }; true }
-        MotionEvent.ACTION_CANCEL -> { moved = true; true }
-        else -> true
-      }
-    }
-    val dot = TextView(context).apply { text = "●"; textSize = 13f }
-    header.addView(dot, LayoutParams(dp(26), LayoutParams.WRAP_CONTENT))
-    val clock = TextClock(context).apply {
+    setPadding(dp(8), 0, dp(8), dp(8))
+    elevation = dp(3).toFloat()
+    header.gravity = Gravity.CENTER_VERTICAL
+    header.setPadding(dp(6), 0, dp(6), 0)
+    header.isFocusable = true
+    header.setOnClickListener { setExpanded(!expanded) }
+    addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
+    header.addView(Glyph("portal"), LayoutParams(dp(24), dp(24)))
+    header.addView(TextClock(context).apply {
       format12Hour = "h:mm"
       format24Hour = "HH:mm"
-      textSize = 17f
-      typeface = Typeface.DEFAULT_BOLD
+      textSize = 16f
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      fontFeatureSettings = "tnum"
       gravity = Gravity.CENTER
-      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-    }
-    header.addView(clock, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-    arrow.apply { text = "⌄"; textSize = 18f; gravity = Gravity.CENTER }
-    header.addView(arrow, LayoutParams(dp(26), LayoutParams.WRAP_CONTENT))
-    addView(header)
+    }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+    header.addView(signal, LayoutParams(dp(22), dp(22)))
+    header.addView(chevron, LayoutParams(dp(20), dp(20)))
+    enableDrag()
 
     body.orientation = VERTICAL
-    body.setPadding(0, dp(8), 0, 0)
-    body.addView(label("Quick open", 13f, bold = true))
-    val shortcuts = listOf("settings" to "Settings", "browser" to "Browser", "calendar" to "Calendar",
-      "calculator" to "Calculator", "maps" to "Maps")
-    shortcuts.chunked(3).forEach { items ->
-      val row = LinearLayout(context)
-      items.forEach { (name, title) ->
-        row.addView(button(title) {
-          if (!PortalusRuntime.launchApp(context, name)) accessLabel.text = "$title is unavailable on this device."
-        }, LayoutParams(0, dp(46), 1f))
+    body.setPadding(dp(6), dp(4), dp(6), 0)
+    val actions = LinearLayout(context)
+    listOf(Triple("Голос", "mic", "assistant"), Triple("Таймер", "clock", ""), Triple("Будильник", "bell", "tools")).forEach { (title, glyph, route) ->
+      val tile = LinearLayout(context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        isFocusable = true
+        contentDescription = title
+        addView(Glyph(glyph), LayoutParams(dp(23), dp(23)))
+        addView(label(title, 12f).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
+        setOnClickListener { openPortalus(route) }
       }
-      body.addView(row)
+      actions.addView(tile, LayoutParams(0, dp(58), 1f))
     }
-    body.addView(label("Media", 13f, bold = true))
-    mediaLabel.apply { textSize = 14f; setPadding(0, dp(5), 0, dp(5)); maxLines = 3 }
+    body.addView(actions)
+    body.addView(label("Музыка", 14f, true))
+    mediaLabel.apply { textSize = 14f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
     body.addView(mediaLabel)
-    val controls = LinearLayout(context)
-    val previous = button("Previous") { PortalusMedia.action(context, "previous"); refresh() }
-    playButton.apply {
-      text = "Play"
-      textSize = 11f
-      minimumWidth = 0
-      setPadding(0, 0, 0, 0)
-      setOnClickListener { PortalusMedia.action(context, "playPause"); refresh() }
-    }
-    val next = button("Next") { PortalusMedia.action(context, "next"); refresh() }
-    mediaButtons.addAll(listOf(previous, playButton, next))
-    mediaButtons.forEach { controls.addView(it, LayoutParams(0, dp(42), 1f)) }
-    body.addView(controls)
-    body.addView(label("Notifications", 13f, bold = true))
-    notificationRows.orientation = VERTICAL
-    body.addView(notificationRows)
-    accessLabel.apply { textSize = 12f; setPadding(0, dp(8), 0, dp(8)) }
+    body.addView(LinearLayout(context).apply {
+      for (control in listOf(previous, play, next)) addView(control, LayoutParams(0, dp(48), 1f))
+    })
+    body.addView(label("Уведомления", 14f, true))
+    rows.orientation = VERTICAL
+    body.addView(rows)
+    accessLabel.textSize = 13f
     body.addView(accessLabel)
-    body.addView(button("Notification access settings") {
-      PortalusRuntime.openSettings(context, "notifications")
-    }, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
-    val bottom = LinearLayout(context)
-    bottom.addView(button("Hide") { onHide() }, LayoutParams(0, dp(44), 1f))
-    bottom.addView(button("Stop island") { onStop() }, LayoutParams(0, dp(44), 1f))
-    body.addView(bottom)
+    body.addView(accessButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
+    body.addView(LinearLayout(context).apply {
+      addView(button("Скрыть", onHide), LayoutParams(0, dp(48), 1f))
+      addView(button("Выключить", onStop), LayoutParams(0, dp(48), 1f))
+    })
     scroll.addView(body)
-    scroll.isFillViewport = false
     scroll.visibility = GONE
     addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    updateHeader(false)
     applyAppearance()
   }
 
-  fun setExpanded(value: Boolean) {
-    expanded = value
-    arrow.text = if (value) "⌃" else "⌄"
-    scroll.visibility = if (value) VISIBLE else GONE
-    if (value) refresh()
-    onExpand(value)
+  private fun enableDrag() {
+    val slop = ViewConfiguration.get(context).scaledTouchSlop
+    var x = 0f
+    var y = 0f
+    var dragging = false
+    header.setOnTouchListener { view, event ->
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> { x = event.rawX; y = event.rawY; dragging = false; view.isPressed = true; true }
+        MotionEvent.ACTION_MOVE -> {
+          val dx = event.rawX - x
+          val dy = event.rawY - y
+          if (!dragging && dx * dx + dy * dy >= slop * slop) { dragging = true; view.isPressed = false }
+          if (dragging) {
+            val moveX = dx.toInt()
+            val moveY = dy.toInt()
+            if (moveX != 0 || moveY != 0) { onMove(moveX.toFloat(), moveY.toFloat()); x += moveX; y += moveY }
+          }
+          true
+        }
+        MotionEvent.ACTION_UP -> { view.isPressed = false; if (!dragging) view.performClick(); true }
+        MotionEvent.ACTION_CANCEL -> { view.isPressed = false; true }
+        else -> true
+      }
+    }
   }
 
-  fun constrainBody(maxHeight: Int) {
-    scroll.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, maxHeight.coerceAtLeast(dp(72)))
+  private fun openPortalus(route: String) {
+    // Same scheme derivation as app.config.ts; restrict the intent to Portalus itself.
+    val timestamp = context.packageName.substringAfterLast('.').removePrefix("t")
+    val uri = Uri.parse("manus$timestamp:///$route")
+    val opened = runCatching {
+      context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }.isSuccess
+    if (opened) setExpanded(false)
+    else accessLabel.text = "Не удалось открыть Portalus."
+  }
+
+  fun setExpanded(value: Boolean) {
+    if (expanded == value) return
+    expanded = value
+    scroll.animate().cancel()
+    scroll.alpha = 1f
+    scroll.translationY = 0f
+    scroll.visibility = if (value) VISIBLE else GONE
+    updateBackground()
+    refresh()
+    onExpand(value)
+    if (value && Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()) {
+      scroll.alpha = 0f
+      scroll.translationY = -dp(5).toFloat()
+      scroll.animate().alpha(1f).translationY(0f).setDuration(170).start()
+    }
+  }
+
+  fun constrainBody(height: Int) {
+    if (scroll.layoutParams.height != height) scroll.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, height)
   }
 
   fun refresh() {
+    val media = PortalusMedia.snapshot(context)
+    val playing = media["playing"] == true
+    val title = media["title"] as? String ?: ""
+    updateHeader(playing)
     if (!expanded) return
     val access = PortalusRuntime.hasNotificationAccess(context)
-    val media = PortalusMedia.snapshot(context)
     val available = media["available"] == true
-    mediaLabel.text = when {
-      !access -> "Grant notification access to read active media sessions."
-      !available -> "No active media session."
-      else -> listOf(media["title"] as? String, media["artist"] as? String)
-        .filterNot { it.isNullOrBlank() }.joinToString(" · ").ifBlank { "Active media session" }
+    val detail = listOf(title, media["artist"] as? String).filterNot { it.isNullOrBlank() }.joinToString(" · ")
+    setText(mediaLabel, when {
+      !access -> "Для управления музыкой нужен доступ к уведомлениям."
+      !available -> "Ничего не играет"
+      else -> detail.ifBlank { "Медиаплеер" }
+    })
+    setText(play, if (playing) "Пауза" else "Играть")
+    listOf(previous, play, next).forEach {
+      it.isEnabled = available
+      it.alpha = if (available) 1f else 0.42f
     }
-    playButton.text = if (media["playing"] == true) "Pause" else "Play"
-    mediaButtons.forEach { it.isEnabled = available }
-    accessLabel.text = if (access) "Public notifications only. Private items and detected codes are omitted."
-      else "Notification access is off. Nothing is read or stored."
-    val notifications = PortalusNotificationListener.snapshot(context).take(5)
+    accessButton.visibility = if (access) GONE else VISIBLE
+    val notifications = if (access) PortalusNotificationListener.snapshot(context).take(5) else emptyList()
+    setText(accessLabel, when {
+      !access -> "Доступ к уведомлениям выключен."
+      notifications.isEmpty() -> "Нет новых уведомлений"
+      else -> ""
+    })
+    accessLabel.visibility = if (accessLabel.text.isEmpty()) GONE else VISIBLE
     if (notifications != lastNotifications) {
       lastNotifications = notifications
-      notificationRows.removeAllViews()
-      if (notifications.isEmpty()) {
-        notificationRows.addView(label(if (access) "No shareable notifications." else "Access not granted.", 12f))
-      } else notifications.forEach { item ->
-        val summary = listOf(item["app"], item["title"], item["text"])
-          .filterNot { it.isNullOrBlank() }.joinToString("\n")
-        notificationRows.addView(label(summary, 12f).apply {
-          maxLines = 5
-          setPadding(0, dp(8), 0, dp(8))
-        })
+      rows.removeAllViews()
+      for (item in notifications) {
+        rows.addView(label(listOf(item["app"], item["title"], item["text"])
+          .filterNot { it.isNullOrBlank() }.joinToString("\n"), 13f).apply { maxLines = 4 })
       }
     }
+  }
+
+  private fun updateHeader(playing: Boolean) {
+    signal.visibility = if (playing && !expanded) VISIBLE else GONE
+    chevron.rotation = if (expanded) 180f else 0f
+    val state = if (expanded) "Свернуть остров" else if (playing) "Раскрыть остров · играет музыка" else "Раскрыть остров"
+    if (header.contentDescription != state) header.contentDescription = state
   }
 
   fun applyAppearance() {
     val appearance = PortalusRuntime.appearance(context)
     val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    val dark = appearance.theme in setOf("dark", "color") || (appearance.theme == "system" && systemDark)
-    foregroundColor = if (dark) Color.WHITE else Color.rgb(25, 25, 32)
-    // Keep the touch window opaque: no click-through tricks or unsafe obscuring transparency.
-    accentColor = appearance.color or (0xFF shl 24)
-    val base = if (dark) Color.rgb(20, 20, 29) else Color.rgb(247, 247, 252)
-    val fill = if (appearance.theme == "color" || appearance.style == "soft") blend(base, accentColor, 0.16f) else base
-    elevation = dp(if (appearance.style == "soft") 12 else 8).toFloat()
-    background = GradientDrawable().apply {
-      cornerRadius = dp(if (appearance.style == "compact") 18 else if (appearance.style == "soft") 30 else 26).toFloat()
-      if (appearance.style == "glass") {
-        orientation = GradientDrawable.Orientation.TL_BR
-        colors = intArrayOf(blend(fill, accentColor, 0.2f), fill)
-      } else setColor(fill)
-      setStroke(dp(if (appearance.style == "neon") 2 else 1),
-        if (appearance.style in setOf("minimal", "compact", "matte", "soft")) fill else accentColor)
-    }
+    val dark = appearance.theme == "dark" || appearance.theme == "color" || (appearance.theme == "system" && systemDark)
+    ink = if (dark) Color.rgb(244, 244, 246) else Color.rgb(21, 22, 24)
+    muted = if (dark) Color.rgb(176, 178, 184) else Color.rgb(85, 87, 94)
+    val color = appearance.color or (0xFF shl 24)
+    accent = if (dark && Color.luminance(color) >= 0.2f || !dark && Color.luminance(color) <= 0.16f) color else ink
     fun recolor(view: View) {
-      if (view is Button) view.setTextColor(accentColor)
-      else if (view is TextView) view.setTextColor(foregroundColor)
-      if (view is android.view.ViewGroup) for (index in 0 until view.childCount) recolor(view.getChildAt(index))
+      if (view is TextView) view.setTextColor(ink)
+      if (view is Button || view.isClickable && view is LinearLayout) styleAction(view)
+      if (view is Glyph) view.invalidate()
+      if (view is android.view.ViewGroup) for (i in 0 until view.childCount) recolor(view.getChildAt(i))
     }
     recolor(this)
+    updateBackground()
+  }
+
+  private fun updateBackground() {
+    val dark = ink != Color.rgb(21, 22, 24)
+    background = GradientDrawable().apply {
+      setColor(if (dark) Color.rgb(19, 20, 22) else Color.rgb(250, 250, 250))
+      setStroke(dp(1), if (dark) Color.rgb(50, 52, 56) else Color.rgb(220, 221, 225))
+      cornerRadius = dp(if (expanded) 24 else 28).toFloat()
+    }
+    setPadding(dp(8), 0, dp(8), if (expanded) dp(8) else 0)
+  }
+
+  private fun styleAction(view: View) {
+    val mask = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE) }
+    view.background = RippleDrawable(ColorStateList.valueOf((ink and 0xFFFFFF) or 0x20000000), null, mask)
   }
 
   private fun label(value: String, size: Float, bold: Boolean = false) = TextView(context).apply {
-    text = value
-    textSize = size
-    setTextColor(foregroundColor)
+    text = value; textSize = size; setTextColor(ink)
     if (bold) typeface = Typeface.DEFAULT_BOLD
     setPadding(0, dp(4), 0, dp(4))
   }
 
   private fun button(value: String, action: () -> Unit) = Button(context).apply {
-    text = value
-    textSize = 11f
-    minimumWidth = 0
+    text = value; textSize = 13f; isAllCaps = false; minimumWidth = 0; minWidth = 0
     setPadding(dp(2), 0, dp(2), 0)
-    setTextColor(accentColor)
     setOnClickListener { action() }
   }
 
-  private fun blend(base: Int, tint: Int, amount: Float): Int = Color.rgb(
-    (Color.red(base) * (1 - amount) + Color.red(tint) * amount).toInt(),
-    (Color.green(base) * (1 - amount) + Color.green(tint) * amount).toInt(),
-    (Color.blue(base) * (1 - amount) + Color.blue(tint) * amount).toInt()
-  )
+  private fun mediaButton(label: String, action: String) = button(label) {
+    if (!PortalusMedia.action(context, action)) setText(mediaLabel, "Плеер не поддерживает это действие.")
+    else refresh()
+  }
 
-  private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+  private fun setText(view: TextView, value: String) { if (view.text != value) view.text = value }
+  private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+  private inner class Glyph(private val kind: String) : View(context) {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE; strokeWidth = 1.7f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val path = Path()
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(canvas: Canvas) {
+      canvas.save()
+      canvas.scale(width / 24f, height / 24f)
+      pen.color = when (kind) { "portal", "music" -> accent; "down" -> muted; else -> ink }
+      fun line(vararg points: Float) {
+        path.reset(); path.moveTo(points[0], points[1]); var i = 2
+        while (i < points.size) { path.lineTo(points[i], points[i + 1]); i += 2 }
+        canvas.drawPath(path, pen)
+      }
+      when (kind) {
+        "portal" -> { canvas.drawOval(7f, 3f, 17f, 21f, pen); canvas.drawOval(3f, 8f, 21f, 16f, pen) }
+        "music" -> line(4f, 11f, 4f, 14f, 8f, 14f, 8f, 8f, 12f, 8f, 12f, 17f, 16f, 17f, 16f, 10f, 20f, 10f, 20f, 13f)
+        "down" -> line(7f, 10f, 12f, 15f, 17f, 10f)
+        "mic" -> { canvas.drawRoundRect(9f, 2f, 15f, 14f, 3f, 3f, pen); canvas.drawArc(5f, 4f, 19f, 18f, 0f, 180f, false, pen); line(12f, 18f, 12f, 22f); line(9f, 22f, 15f, 22f) }
+        "clock" -> { canvas.drawCircle(12f, 12f, 8f, pen); line(12f, 7f, 12f, 12f, 15f, 14f) }
+        "bell" -> { canvas.drawArc(7f, 4f, 17f, 14f, 180f, 180f, false, pen); line(7f, 9f, 7f, 14f, 5f, 17f, 19f, 17f, 17f, 14f, 17f, 9f); line(10f, 20f, 14f, 20f) }
+      }
+      canvas.restore()
+    }
+  }
 }

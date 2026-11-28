@@ -1,0 +1,32 @@
+/* The outer surface stays opaque even when a legacy material preference is saved. */
+body .island,
+body.glass .island,
+body[data-theme="lavender"].glass .island,
+body.neumorphism .island {
+  background: var(--surface);
+  backdrop-filter: none;
+  box-shadow: 0 4px 10px #0003;
+}
+body[data-theme="black"] { --surface: #131416; --raised: #1e2023; --line: #ffffff20; --muted: #aeb1b6; }
+body[data-theme="white"] { --surface: #fafafa; --raised: #fff; --line: #2223; }
+.island { width: min(232px, calc(100vw - 40px)); height: 48px; }
+.compact { height: 46px; min-height: 46px; padding-inline: 15px; gap: 10px; }
+.compact .brand-mark svg { width: 22px; height: 22px; }
+.compact time { font-size: 16px; }
+.compact-status { margin-left: auto; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.compact-status svg { width: 15px; height: 15px; color: var(--muted); }
+.compact-status:not([hidden]) + .compact-chevron { margin-left: 0; }
+.status-dot.connected { box-shadow: none; }
+.panel { animation-duration: 170ms; animation-delay: 20ms; }
+.panel-header { min-height: 60px; }
+.brand small { display: none; }
+.home-hero { margin-bottom: 16px; }
+.hero-clock { font-size: clamp(42px, 11vw, 64px); }
+.round-action { border-radius: 14px; }
+.quick-actions { gap: 0; border-block: 1px solid var(--line); }
+.quick-actions button { min-width: 0; min-height: 62px; border: 0; border-radius: 0; background: none; font-size: 12px; gap: 5px; }
+.quick-actions button + button { border-left: 1px solid var(--line); }
+.quick-actions button:hover { background: var(--hover); }
+.quick-actions button svg { width: 20px; height: 20px; }
+.compact:focus-visible, .quick-actions button:focus-visible { outline-offset: -3px; }
+@media (max-width: 450px) { .quick-actions { grid-template-columns: repeat(2, 1fr); } }

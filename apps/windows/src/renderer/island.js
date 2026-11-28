@@ -1,0 +1,70 @@
+import { $, selectTab, selectTool } from './ui.js';
+import { icon } from './icons.js';
+
+let timerLabel;
+let voice;
+let activeTimer;
+
+export function setupIsland() {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('./island.css', import.meta.url).href;
+  document.head.append(link);
+
+  const compact = $('#compact');
+  compact.setAttribute('aria-controls', 'panel');
+  compact.setAttribute('aria-expanded', 'false');
+  const context = compact.querySelector('.compact-status');
+  const timerIcon = icon('clock');
+  timerLabel = document.createElement('span');
+  context.replaceChildren($('#compact-dot'), timerIcon, timerLabel);
+  context.hidden = true;
+  compact.querySelector('.compact-divider').hidden = true;
+  compact.addEventListener('click', () => { if (activeTimer) selectTool('timers'); });
+
+  function button(label, glyph, callback) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.append(icon(glyph), label);
+    node.addEventListener('click', callback);
+    return node;
+  }
+  voice = button('Голос', 'mic', () => {
+    selectTab('chat');
+    $('#listen').focus();
+    $('#listen').click();
+  });
+  const quick = $('.quick-actions');
+  quick.replaceChildren(voice,
+    button('Таймер', 'clock', () => focusTool('timers', '#timer-minutes')),
+    button('Будильник', 'bell', () => focusTool('timers', '#alarm-time')),
+    button('Аудио', 'headphones', () => focusTool('media', '#refresh-devices')));
+  $('.home-hero .eyebrow').remove();
+  $('#home-clock').parentElement.parentElement.querySelector('.action-caption').textContent = 'Помощник';
+  $('.section-heading > .muted').remove();
+  $('#tool-timers h2').textContent = 'Таймеры и будильники';
+  $('#compact-dot').hidden = true;
+  $('#open-sound-settings').title = 'Открыть параметры Windows';
+
+  document.addEventListener('portalus-state', event => {
+    const { expanded, reminders, capabilities } = event.detail;
+    const changed = compact.getAttribute('aria-expanded') !== String(expanded);
+    compact.setAttribute('aria-expanded', String(expanded));
+    if (changed && document.hasFocus()) (expanded ? $('#collapse') : compact).focus({ preventScroll: true });
+    voice.disabled = !capabilities.voice;
+    activeTimer = reminders.reduce((soonest, row) => row.kind === 'timer' && (!soonest || row.dueAt < soonest.dueAt) ? row : soonest, null);
+    refreshCompact();
+  });
+}
+
+function focusTool(tool, selector) {
+  selectTool(tool);
+  $(selector).focus();
+}
+
+export function refreshCompact() {
+  const seconds = activeTimer ? Math.max(0, Math.ceil((activeTimer.dueAt - Date.now()) / 1000)) : 0;
+  $('.compact-status').hidden = !seconds;
+  const text = seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
+  if (timerLabel.textContent !== text) timerLabel.textContent = text;
+}

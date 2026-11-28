@@ -3,9 +3,10 @@ import { $, api, action, applyState, tickClock, selectTab, selectTool, notifyRem
 import { setupChat } from './chat.js';
 import { setupTools } from './tools.js';
 import { setupSettings, syncSettings } from './settings.js';
+import { setupIsland, refreshCompact } from './island.js';
 
 applyIcons();
-setupChat(); setupTools(); setupSettings();
+setupChat(); setupTools(); setupSettings(); setupIsland();
 $('#compact').addEventListener('click', () => action(() => api('toggle')));
 $('#collapse').addEventListener('click', () => action(() => api('toggle')));
 $('#hide').addEventListener('click', () => action(() => api('hide')));
@@ -14,11 +15,12 @@ document.querySelectorAll('[data-go]').forEach(button => button.addEventListener
 document.querySelectorAll('[data-tool]').forEach(button => button.addEventListener('click', () => selectTool(button.dataset.tool)));
 document.querySelectorAll('[data-tool-go]').forEach(button => button.addEventListener('click', () => selectTool(button.dataset.toolGo)));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') { event.preventDefault(); action(() => api('toggle')); }
+  if (event.key === 'Escape' && !$('#panel').hidden) { event.preventDefault(); action(() => api('toggle')); }
 });
 if (window.portalus) {
   window.portalus.onState(applyState);
   window.portalus.onReminder(notifyReminder);
   action(async () => { const state = await api('state'); applyState(state); syncSettings(state.prefs); });
 } else toast('Это приложение Electron. Запустите pnpm start.', 'error');
-tickClock(); setInterval(tickClock, 500);
+function renderTime() { tickClock(); refreshCompact(); }
+renderTime(); setInterval(renderTime, 1000);

@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,6 +32,9 @@ class PortalusOverlayService : Service() {
   private var receiverRegistered = false
   private var restoreAfterUnlock = false
   private var destroyed = false
+  private var legacySafe = Rect()
+  private var preferredX: Int? = null
+  private var preferredY: Int? = null
   private val refreshTick = object : Runnable {
     override fun run() {
       if (destroyed) return
@@ -157,7 +161,8 @@ class PortalusOverlayService : Service() {
           WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
       ).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        gravity = Gravity.TOP or Gravity.LEFT // Physical coordinates also work for RTL layouts.
+        if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0) // We size and position inside safe insets below.
         if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         title = "Portalus Island"
       }
@@ -165,14 +170,17 @@ class PortalusOverlayService : Service() {
       parameters = params
       computeGeometry(view, params)
       view.setOnApplyWindowInsetsListener { _, insets ->
-        // currentWindowMetrics supplies physical safe insets; delivered insets are a legacy fallback.
         if (Build.VERSION.SDK_INT < 30) {
           @Suppress("DEPRECATION")
-          val safeTop = maxOf(insets.systemWindowInsetTop,
-            if (Build.VERSION.SDK_INT >= 28) insets.displayCutout?.safeInsetTop ?: 0 else 0)
-          if (safeTop > 0 && params.y < safeTop + dp(6)) {
-            params.y = safeTop + dp(6)
-            main.post { if (island === view) runCatching { windows.updateViewLayout(view, params) } }
+          val safe = Rect(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+            insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+          if (Build.VERSION.SDK_INT >= 28) insets.displayCutout?.let { cutout ->
+            safe.set(maxOf(safe.left, cutout.safeInsetLeft), maxOf(safe.top, cutout.safeInsetTop),
+              maxOf(safe.right, cutout.safeInsetRight), maxOf(safe.bottom, cutout.safeInsetBottom))
+          }
+          if (safe != legacySafe) {
+            legacySafe = safe
+            main.post { if (island === view) updateGeometry() }
           }
         }
         insets
@@ -188,38 +196,53 @@ class PortalusOverlayService : Service() {
     }
   }
 
-  private fun computeGeometry(view: PortalusIslandView, params: WindowManager.LayoutParams) {
-    val metrics = resources.displayMetrics
-    var width = metrics.widthPixels
-    var height = metrics.heightPixels
-    val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
-    var top = if (statusBarId != 0) resources.getDimensionPixelSize(statusBarId) else dp(28)
-    var bottom = dp(24)
+  private fun safeFrame(): Rect {
     if (Build.VERSION.SDK_INT >= 30) {
-      val windowMetrics = windows.currentWindowMetrics
-      width = windowMetrics.bounds.width()
-      height = windowMetrics.bounds.height()
-      val insets = windowMetrics.windowInsets.getInsetsIgnoringVisibility(
-        WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout())
-      top = insets.top
-      bottom = insets.bottom
+      val metrics = windows.currentWindowMetrics
+      val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+      return Rect(insets.left, insets.top, metrics.bounds.width() - insets.right,
+        metrics.bounds.height() - insets.bottom)
     }
-    params.width = minOf(dp(if (view.expanded) 336 else 176), (width - dp(24)).coerceAtLeast(dp(100)))
-    val maxY = (height - bottom - dp(74)).coerceAtLeast(top + dp(6))
-    params.y = if (params.y == 0) top + dp(6) else params.y.coerceIn(top + dp(6), maxY)
-    if (view.expanded) view.constrainBody(minOf(dp(510), height - top - bottom - dp(74)))
+    val size = android.graphics.Point()
+    @Suppress("DEPRECATION")
+    windows.defaultDisplay.getRealSize(size)
+    val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+    val statusBar = if (id == 0) dp(24) else resources.getDimensionPixelSize(id)
+    return Rect(legacySafe.left, maxOf(statusBar, legacySafe.top), size.x - legacySafe.right,
+      size.y - maxOf(legacySafe.bottom, dp(24)))
+  }
+
+  private fun computeGeometry(view: PortalusIslandView, params: WindowManager.LayoutParams) {
+    val frame = safeFrame()
+    val margin = dp(8)
+    val left = frame.left + margin
+    val top = frame.top + margin
+    val right = (frame.right - margin).coerceAtLeast(left + 1)
+    val bottom = (frame.bottom - margin).coerceAtLeast(top + 1)
+    val width = minOf(dp(if (view.expanded) 328 else 152), right - left)
+    val chromeHeight = dp(48) + if (view.expanded) dp(8) else 0
+    val bodyHeight = if (view.expanded) minOf(dp(372), (bottom - top - chromeHeight).coerceAtLeast(0)) else 0
+    val height = minOf(chromeHeight + bodyHeight, bottom - top)
+    params.width = width
+    params.height = height
+    val center = preferredX ?: (left + right) / 2
+    params.x = (center - width / 2).coerceIn(left, right - width)
+    params.y = (preferredY ?: top).coerceIn(top, bottom - height)
+    if (view.expanded) view.constrainBody(bodyHeight)
   }
 
   private fun moveWindow(dx: Float, dy: Float) {
     val view = island ?: return
     val params = parameters ?: return
-    val bounds = if (Build.VERSION.SDK_INT >= 30) windows.currentWindowMetrics.bounds
-      else android.graphics.Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
-    val margin = dp(8)
-    val maxX = (bounds.width() / 2 - params.width / 2 - margin).coerceAtLeast(0)
-    params.x = (params.x + dx.toInt()).coerceIn(-maxX, maxX)
-    params.y = (params.y + dy.toInt()).coerceIn(margin, (bounds.height() - dp(80)).coerceAtLeast(margin))
-    runCatching { windows.updateViewLayout(view, params) }.onFailure { stopIsland() }
+    preferredX = params.x + params.width / 2 + dx.toInt()
+    preferredY = params.y + dy.toInt()
+    if (runCatching {
+      computeGeometry(view, params)
+      preferredX = params.x + params.width / 2
+      preferredY = params.y
+      windows.updateViewLayout(view, params)
+    }.isFailure) stopIsland()
   }
 
   private fun updateGeometry() {
@@ -254,6 +277,9 @@ class PortalusOverlayService : Service() {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    legacySafe = Rect()
+    preferredX = null
+    preferredY = null
     runCatching { island?.applyAppearance(); updateGeometry() }.onFailure { stopIsland() }
   }
 
