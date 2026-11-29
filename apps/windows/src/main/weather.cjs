@@ -1,6 +1,10 @@
 'use strict';
 // Weather via Open-Meteo: free, no API key, no account. HTTPS only.
+// Resilience: bounded retries on transient failures, a disk cache that survives
+// restarts, and a wttr.in fallback when Open-Meteo is unreachable or rate-limited.
 const { net } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 
 const WMO = Object.freeze({
   0: ['Ясно', 'clear'], 1: ['Преимущественно ясно', 'partly'], 2: ['Переменная облачность', 'partly'],
@@ -14,30 +18,66 @@ const WMO = Object.freeze({
   85: ['Слабый снегопад', 'snow'], 86: ['Снегопад', 'snow'],
   95: ['Гроза', 'storm'], 96: ['Гроза с градом', 'storm'], 99: ['Сильная гроза с градом', 'storm']
 });
-const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MS = 15 * 60 * 1000;
 let cache = null;
+let disk = null;
+let diskPath = null;
 
-function httpsJson(url, timeoutMs = 8000) {
+class HttpError extends Error {
+  constructor(message, statusCode) { super(message); this.statusCode = statusCode; }
+}
+
+function requestOnce(url, timeoutMs) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const done = (error, value) => { if (!settled) { settled = true; clearTimeout(timer); error ? reject(error) : resolve(value); } };
-    const timer = setTimeout(() => done(new Error('Сервер погоды не отвечает.')), timeoutMs);
+    const timer = setTimeout(() => done(new HttpError('Сервер погоды не отвечает.', 0)), timeoutMs);
     try {
       const request = net.request({ method: 'GET', url });
       request.setHeader('Accept', 'application/json');
+      request.setHeader('User-Agent', 'portalus-island/1.0');
       request.on('response', response => {
         const chunks = [];
         response.on('data', chunk => { if (chunks.push(chunk) > 64) request.abort(); });
         response.on('end', () => {
           const raw = Buffer.concat(chunks).toString('utf8').slice(0, 400000);
-          if (response.statusCode !== 200) return done(new Error('Служба погоды ответила ' + response.statusCode + '.'));
-          try { done(null, JSON.parse(raw)); } catch { done(new Error('Служба погоды вернула некорректные данные.')); }
+          if (response.statusCode !== 200) return done(new HttpError('Служба погоды ответила ' + response.statusCode + '.', response.statusCode));
+          try { done(null, JSON.parse(raw)); } catch { done(new HttpError('Служба погоды вернула некорректные данные.', response.statusCode)); }
         });
       });
-      request.on('error', () => done(new Error('Нет соединения со службой погоды.')));
+      request.on('error', () => done(new HttpError('Нет соединения со службой погоды.', 0)));
       request.end();
-    } catch { done(new Error('Не удалось начать запрос погоды.')); }
+    } catch { done(new HttpError('Не удалось начать запрос погоды.', 0)); }
   });
+}
+
+// Retry transient problems (network, timeouts, 429, 5xx); client errors are final.
+async function httpsJson(url, timeoutMs = 8000, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+    try { return await requestOnce(url, timeoutMs); }
+    catch (error) {
+      lastError = error;
+      const code = Number(error.statusCode);
+      if (code >= 400 && code < 500 && code !== 429) throw error;
+    }
+  }
+  throw lastError;
+}
+
+async function loadDisk(directory) {
+  if (!directory) return;
+  diskPath = path.join(directory, 'weather-cache.json');
+  try {
+    const parsed = JSON.parse(await fs.readFile(diskPath, 'utf8'));
+    if (parsed && typeof parsed.key === 'string' && parsed.value && parsed.value.city) disk = parsed;
+  } catch { disk = null; }
+}
+
+async function saveDisk() {
+  if (!diskPath || !cache) return;
+  try { await fs.writeFile(diskPath, JSON.stringify({ key: cache.key, at: cache.at, value: cache.value }), 'utf8'); } catch { /* cache is optional */ }
 }
 
 function place(value) {
@@ -77,16 +117,45 @@ async function forecast(target) {
   return { city: target.name, country: target.country, ...describe(data.current, data.daily), fetchedAt: Date.now() };
 }
 
+// wttr.in fallback: free JSON, no key. Shape matches the Open-Meteo result.
+async function wttrFallback(city) {
+  const data = await httpsJson('https://wttr.in/' + encodeURIComponent(city.slice(0, 64)) + '?format=j1', 10000, 1);
+  const current = data?.current_condition?.[0];
+  if (!current) throw new Error('Резервная служба погоды не вернула данные.');
+  const code = Number(current.weatherCode);
+  const [text, kind] = WMO[code] || ['Погода', 'cloud'];
+  const round = value => Number.isFinite(Number(value)) ? Math.round(Number(value)) : null;
+  const today = data?.weather?.[0];
+  return {
+    city: city.slice(0, 64), country: '',
+    text, kind,
+    temperature: round(current.temp_C), apparent: round(current.FeelsLikeC),
+    humidity: round(current.humidity), wind: round(Number(current.windspeedKmph) * 1.852),
+    max: round(today?.maxtempC), min: round(today?.mintempC),
+    precipitation: null, fetchedAt: Date.now()
+  };
+}
+
 // city absent: cached or remembered place; city present: geocode, cache and return.
 async function weather(city) {
-  const key = typeof city === 'string' && city.trim() ? city.trim() : cache?.key || '';
+  const key = typeof city === 'string' && city.trim() ? city.trim() : cache?.key || disk?.key || '';
   if (!key) throw new Error('Укажите город в настройках погоды.');
   if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return cache.value;
-  const target = await geocode(key);
-  const value = await forecast(target);
-  cache = { key, at: Date.now(), place: target, value };
-  return value;
+  try {
+    const target = await geocode(key);
+    const value = await forecast(target);
+    cache = { key, at: Date.now(), place: target, value };
+    await saveDisk();
+    return value;
+  } catch (error) {
+    // Stale-but-real beats an error card: prefer last good value for this city.
+    if (disk && disk.key === key && disk.value) return { ...disk.value, fetchedAt: disk.at, stale: true };
+    const fallback = await wttrFallback(key);
+    cache = { key, at: Date.now(), value: fallback };
+    await saveDisk();
+    return fallback;
+  }
 }
-function cached() { return cache && Date.now() - cache.at < CACHE_MS ? cache.value : null; }
+function cached() { return cache && Date.now() - cache.at < CACHE_MS ? cache.value : disk?.value || null; }
 
-module.exports = { weather, cached, describe, place, WMO };
+module.exports = { weather, cached, describe, place, WMO, loadDisk, wttrFallback };

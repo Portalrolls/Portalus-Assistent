@@ -83,3 +83,20 @@ test('weather and pair operations validate city bounds and empty payloads', () =
   assert.throws(() => validateRequest({ action: 'weather.fetch', data: { city: 'bad\ncity' } }));
   assert.deepEqual(validateRequest({ action: 'pair.info', data: {} }), { action: 'pair.info', data: {} });
 });
+
+test('voice transcribe accepts bounded audio payloads and rejects junk', () => {
+  const audio = Buffer.from('webmaudio').toString('base64');
+  assert.deepEqual(validateRequest({ action: 'voice.transcribe', data: { audio, mime: 'audio/webm;codecs=opus' } }),
+    { action: 'voice.transcribe', data: { audio, mime: 'audio/webm;codecs=opus' } });
+  assert.throws(() => validateRequest({ action: 'voice.transcribe', data: { audio: '<img>', mime: 'audio/webm' } }));
+  assert.throws(() => validateRequest({ action: 'voice.transcribe', data: { audio, mime: 'text/html' } }));
+  assert.throws(() => validateRequest({ action: 'voice.transcribe', data: { audio: 'A'.repeat(17 * 1024 * 1024), mime: 'audio/webm' } }));
+  assert.throws(() => validateRequest({ action: 'voice.transcribe', data: {} }));
+});
+
+test('autoHide is a validated boolean and defaults on', () => {
+  const base = { ...require('../src/shared/security.cjs').DEFAULT_PREFS, memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} } };
+  assert.equal(base.autoHide, true);
+  assert.equal(prefs({ ...base, autoHide: false }).autoHide, false);
+  assert.throws(() => prefs({ ...base, autoHide: 'always' }));
+});

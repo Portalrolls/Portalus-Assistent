@@ -34,6 +34,15 @@ let mediaBusy = false;
 let browserWindow = null;
 let lastReminder = null;
 let mediaInterval = null;
+let weatherInterval = null;
+// Auto-dock: the compact island slides under the top edge after a few idle
+// seconds and returns only when the cursor enters the zone it occupied.
+let docked = false;
+let dockZone = null;
+let idleSince = Date.now();
+let dockAnim = null;
+let dockTickTimer = null;
+const DOCK_DELAY_MS = 5000;
 let media = { available: false, title: '', artist: '', album: '', playing: false, positionSeconds: 0, durationSeconds: 0, source: '' };
 const windows = new WindowsAdapter();
 const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get() }));
@@ -99,9 +108,62 @@ function positionWindow(isExpanded, reposition = true) {
   const height = Math.min(isExpanded ? 674 : 90, area.height - 16);
   window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
 }
+function stopDockAnim() { clearInterval(dockAnim); dockAnim = null; }
+function animateWindowY(target, onDone) {
+  if (!window || window.isDestroyed()) return;
+  const bounds = window.getBounds();
+  const startX = bounds.x, startY = bounds.y;
+  stopDockAnim();
+  if (startY === target) { onDone?.(); return; }
+  const started = Date.now();
+  const duration = prefs.reducedMotion ? 0 : 340;
+  dockAnim = setInterval(() => {
+    if (!window || window.isDestroyed()) { stopDockAnim(); return; }
+    const t = duration ? Math.min(1, (Date.now() - started) / duration) : 1;
+    const eased = 1 - Math.pow(1 - t, 3);
+    window.setBounds({ x: startX, y: Math.round(startY + (target - startY) * eased), width: bounds.width, height: bounds.height });
+    if (t >= 1) { stopDockAnim(); onDone?.(); }
+  }, 16);
+}
+function cursorInRect(rect, pad = 6) {
+  const cursor = screen.getCursorScreenPoint();
+  return cursor.x >= rect.x - pad && cursor.x <= rect.x + rect.width + pad
+    && cursor.y >= rect.y - pad && cursor.y <= rect.y + rect.height + pad;
+}
+function slideOut() {
+  if (!window || window.isDestroyed() || docked || expanded || !window.isVisible()) return;
+  docked = true;
+  dockZone = window.getBounds();
+  const y = window.getBounds().y - window.getBounds().height - 6;
+  animateWindowY(y, () => emitState());
+}
+function slideIn() {
+  if (!window || window.isDestroyed() || !docked || !window.isVisible()) return;
+  docked = false;
+  const zone = dockZone;
+  dockZone = null;
+  const area = screen.getDisplayMatching(zone || window.getBounds()).workArea;
+  animateWindowY(area.y + 8, () => emitState());
+}
+function dockTick() {
+  if (!window || window.isDestroyed() || quitting) return;
+  if (!prefs.autoHide || expanded || !window.isVisible()) {
+    if (docked) slideIn();
+    if (!expanded && window.isVisible()) idleSince = Date.now();
+    return;
+  }
+  if (docked) {
+    if (dockZone && cursorInRect(dockZone, 4)) slideIn();
+    return;
+  }
+  if (cursorInRect(window.getBounds(), 10)) { idleSince = Date.now(); return; }
+  if (Date.now() - idleSince > DOCK_DELAY_MS) slideOut();
+}
 function showIsland(next = !expanded, focus = true) {
   if (!window || window.isDestroyed()) return;
   clearTimeout(resizeTimer);
+  stopDockAnim();
+  docked = false; dockZone = null; idleSince = Date.now();
   expanded = next;
   if (expanded) positionWindow(true);
   emitState();
@@ -284,6 +346,14 @@ async function dispatch(action, data) {
       if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
       voiceBusy = true; try { return await windows.run('speak', [], { text: data.text }, 120000); } finally { voiceBusy = false; }
     }
+    case 'voice.transcribe': {
+      // Recorded in the renderer (MediaRecorder), decoded in main, sent only to
+      // the configured OpenAI-compatible provider. Audio is never stored on disk.
+      if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
+      voiceBusy = true;
+      try { return { text: await OpenAICompat.transcribe({ ...prefs, apiKey: credentials.get() }, data.audio, data.mime) }; }
+      finally { voiceBusy = false; }
+    }
     case 'voice.listen': {
       windows.requireWindows();
       if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
@@ -347,10 +417,13 @@ function setupSecurity() {
   const ownSession = session.fromPartition('portalus-ephemeral');
   ownSession.webRequest.onHeadersReceived((details, callback) => callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP] } }));
   ownSession.setPermissionCheckHandler((webContents, permission) => webContents === window?.webContents && permission === 'media' && webContents.getURL() === ENTRY_URL);
+  let micApproved = false;
   ownSession.setPermissionRequestHandler(async (webContents, permission, callback, details) => {
     if (webContents !== window?.webContents || permission !== 'media' || webContents.getURL() !== ENTRY_URL || details.mediaTypes?.some(type => type !== 'audio')) return callback(false);
+    if (micApproved) return callback(true);
     try {
-      const approved = await confirmation('Разрешение микрофона', 'Разрешить доступ к микрофону для названий аудиоустройств?', 'Поток будет сразу закрыт после получения списка. Наличие устройства не означает, что оно используется другим приложением.', 'Разрешить');
+      const approved = await confirmation('Разрешение микрофона', 'Разрешить доступ к микрофону?', 'Микрофон нужен для диктовки и названий аудиоустройств. Запись передаётся только выбранному сервису распознавания и не сохраняется на диске.', 'Разрешить');
+      micApproved = approved;
       callback(approved);
     } catch { callback(false); }
   });
@@ -407,13 +480,19 @@ else {
   app.whenReady().then(async () => {
     await loadPrefs(); setupSecurity(); createWindow(); createTray(); setupShortcut();
     hotbarWin.syncHotbar(prefs.hotbar);
+    weatherService.loadDisk(app.getPath('userData'));
+    // Warm the cache and refresh in the background so the island and the hotbar
+    // always have a weather value, even after a restart.
+    weatherService.weather(prefs.weatherCity).then(() => emitState()).catch(() => {});
+    weatherInterval = setInterval(() => { weatherService.weather(prefs.weatherCity).then(() => emitState()).catch(() => {}); }, 15 * 60 * 1000);
     screen.on('display-metrics-changed', () => positionWindow(expanded, false));
     screen.on('display-removed', () => positionWindow(expanded));
     reminderInterval = setInterval(() => { const due = reminders.tick(); if (due.length) emitState(); }, 500);
+    dockTickTimer = setInterval(dockTick, 300);
     mediaInterval = setInterval(() => { refreshMedia(true).catch(() => {}); }, 2000);
     refreshMedia(false).catch(() => {});
     app.on('activate', () => showIsland(true));
   }).catch(error => { dialog.showErrorBox('Portalus', 'Не удалось запустить приложение: ' + error.message); app.quit(); });
   app.on('window-all-closed', () => { /* Tray owns the application lifetime. */ });
-  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearInterval(mediaInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); hotbarWin.disposeHotbar(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
+  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearInterval(mediaInterval); clearInterval(weatherInterval); clearInterval(dockTickTimer); stopDockAnim(); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); hotbarWin.disposeHotbar(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
 }

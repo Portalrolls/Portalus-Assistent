@@ -9,7 +9,7 @@ const DEFAULT_PREFS = Object.freeze({
   theme: 'black', accent: '#B8ACFF', glass: false, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
   motion: 'springy', liveBars: true, reminderSound: true,
-  hotbar: true, hotbarMagnify: true, weatherCity: 'Москва',
+  hotbar: true, hotbarMagnify: true, autoHide: true, weatherCity: 'Москва',
   provider: 'ollama',
   ollamaEndpoint: 'http://127.0.0.1:11434',
   apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
@@ -93,7 +93,7 @@ function prefs(value) {
   const next = { ...DEFAULT_PREFS, ...value };
   if (!THEMES.includes(next.theme)) fail('Неизвестная тема.');
   if (!/^#[0-9A-Fa-f]{6}$/.test(next.accent)) fail('Некорректный цвет.');
-  for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies', 'liveBars', 'reminderSound', 'hotbar', 'hotbarMagnify']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
+  for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies', 'liveBars', 'reminderSound', 'hotbar', 'hotbarMagnify', 'autoHide']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
   if (!['F8+G', 'Ctrl+Shift+Space'].includes(next.shortcut)) fail('Неизвестное сочетание.');
   if (!MOTIONS.includes(next.motion)) fail('Неизвестный стиль анимации.');
   next.weatherCity = cityName(next.weatherCity);
@@ -130,6 +130,14 @@ const SCHEMAS = Object.freeze({
   'chat.clear': value => object(value, []),
   'voice.speak': value => { object(value, ['text']); text(value.text, 8000); return value; },
   'voice.listen': value => object(value, []),
+  'voice.transcribe': value => {
+    object(value, ['audio', 'mime']);
+    const audio = text(value.audio, 16 * 1024 * 1024);
+    if (!/^[A-Za-z0-9+/=]+$/.test(audio)) fail('Некорректный формат аудиозаписи.');
+    const mime = text(value.mime, 60);
+    if (!/^(audio\/(webm|ogg|mp4|mpeg|wav|aac|flac))/.test(mime)) fail('Неподдерживаемый формат аудио.');
+    return { audio, mime };
+  },
   'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
   'api.key.set': value => { object(value, ['key']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); return { key }; },

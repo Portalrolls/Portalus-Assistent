@@ -13,10 +13,10 @@
     <defs>
       <!-- Liquid glass: soft lens distortion + chromatic split of the backdrop. -->
       <filter id="liquid-glass" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.009 0.014" numOctaves="2" seed="7" result="noise"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="noise"/>
         <feGaussianBlur in="noise" stdDeviation="1.4" result="soft"/>
-        <feDisplacementMap in="SourceGraphic" in2="soft" scale="16" xChannelSelector="R" yChannelSelector="G" result="warped"/>
-        <feGaussianBlur in="warped" stdDeviation="10" result="blur"/>
+        <feDisplacementMap in="SourceGraphic" in2="soft" scale="9" xChannelSelector="R" yChannelSelector="G" result="warped"/>
+        <feGaussianBlur in="warped" stdDeviation="7" result="blur"/>
       </filter>
       <filter id="glass-aberration" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
         <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
@@ -53,7 +53,10 @@
         <section id="view-home" class="view" aria-label="Обзор">
           <div class="home-hero">
             <div><time id="home-clock" class="hero-clock">--:--<span id="clock-seconds">:--</span></time><p id="home-date" class="muted"></p></div>
-            <button class="round-action" data-go="chat" title="Открыть помощника" aria-label="Открыть помощника"><span data-icon="portal"></span><span class="action-caption">Помощник</span><span data-icon="arrow-up-right"></span></button>
+            <div class="hero-side">
+              <button class="weather-chip" id="weather-card" title="Обновить погоду" aria-label="Обновить погоду"><span id="weather-icon" class="weather-chip-icon" data-icon="sun"></span><span class="weather-chip-main"><span id="weather-temp" class="weather-temp">--°</span><span id="weather-text" class="weather-text muted">Загружаю…</span></span><span id="weather-city" class="weather-city" hidden></span><span id="weather-minmax" hidden></span><span id="weather-wind" hidden></span></button>
+              <button class="round-action" data-go="chat" title="Открыть помощника" aria-label="Открыть помощника"><span data-icon="portal"></span><span class="action-caption">Помощник</span><span data-icon="arrow-up-right"></span></button>
+            </div>
           </div>
           <div class="cards-row">
             <div class="home-card" id="media-card">
@@ -66,16 +69,10 @@
                 <button id="media-next" class="chip-button" title="Следующий трек" aria-label="Следующий трек" data-icon="next"></button>
               </div>
             </div>
-            <div class="home-card" id="weather-card">
-              <div class="card-head"><span data-icon="sun" class="card-icon" id="weather-icon"></span><strong>Погода</strong><span id="weather-city" class="card-badge"></span></div>
-              <p id="weather-temp" class="card-main big">--°</p>
-              <p id="weather-text" class="card-sub muted">Загружаю…</p>
-              <div class="card-controls weather-stats"><span id="weather-minmax"></span><span id="weather-wind"></span></div>
-            </div>
             <div class="home-card" id="timer-card">
               <div class="card-head"><span data-icon="clock" class="card-icon"></span><strong>Таймер</strong><span id="timer-card-state" class="card-badge"></span></div>
               <time id="timer-card-time" class="card-main big timer-count">00:00</time>
-              <p id="timer-card-label" class="card-sub muted">Быстрый старт</p>
+              <p id="timer-card-label" class="card-sub muted" hidden></p>
               <div class="card-controls"><button class="chip-button timer-quick" data-seconds="300">5 м</button><button class="chip-button timer-quick" data-seconds="600">10 м</button><button class="chip-button timer-quick" data-seconds="900">15 м</button><button class="chip-button timer-quick" data-seconds="1500" title="Фокус 25 минут">Фокус 25</button></div>
             </div>
           </div>
@@ -88,7 +85,9 @@
         <section id="view-chat" class="view chat-view" hidden aria-label="Помощник">
           <div class="section-heading"><div><h2>Помощник</h2></div><button id="clear-chat" class="icon-button" title="Очистить историю чата" aria-label="Очистить чат" data-icon="trash"></button></div>
           <div id="messages" class="messages" role="log" aria-live="polite"><div id="chat-empty" class="chat-empty"><span data-icon="portal"></span><h3>Ваш локальный помощник</h3><p>Напишите вопрос или команду.<br>«Открой блокнот» · «Таймер 5 минут»</p></div></div>
-          <form id="chat-form" class="chat-composer"><label class="sr-only" for="chat-input">Сообщение помощнику</label><textarea id="chat-input" rows="2" maxlength="8000" placeholder="Напишите сообщение…" required></textarea><div class="composer-actions"><button id="see-screen" type="button" class="icon-button" title="Один снимок экрана · потребуется подтверждение" aria-label="Посмотреть экран" data-icon="image"></button><button id="read-page" type="button" class="icon-button" title="Прочитать страницу Portalus Browser" aria-label="Прочитать страницу" data-icon="file"></button><button id="listen" type="button" class="icon-button" title="Продиктовать одну фразу через Windows SAPI" aria-label="Голосовой ввод" data-icon="mic"></button><label class="model-picker" title="Модель для следующего ответа"><span id="chat-model-mark" class="model-mark" aria-hidden="true">—</span><select id="chat-model-select" aria-label="Модель для следующего ответа"><option value="">Модель</option></select><span id="chat-model" class="sr-only">Модель не выбрана</span></label><button id="send-chat" type="submit" class="primary icon-button" title="Отправить · Ctrl+Enter" aria-label="Отправить" data-icon="send"></button></div></form>
+          <form id="chat-form" class="chat-composer"><label class="sr-only" for="chat-input">Сообщение помощнику</label><textarea id="chat-input" rows="2" maxlength="8000" placeholder="Напишите сообщение…" required></textarea><div class="composer-actions">
+              <button id="see-screen" type="button" class="icon-button" title="Один снимок экрана · потребуется подтверждение" aria-label="Посмотреть экран" data-icon="image"></button><button id="read-page" type="button" class="icon-button" title="Прочитать страницу Portalus Browser" aria-label="Прочитать страницу" data-icon="file"></button><button id="listen" type="button" class="icon-button" title="Продиктовать сообщение голосом" aria-label="Голосовой ввод" data-icon="mic"></button><span class="composer-spring"></span><div class="model-picker" id="model-picker"><button id="model-picker-button" type="button" class="model-chip" title="Провайдер, ключ и модель" aria-haspopup="dialog" aria-expanded="false"><span id="chat-model-mark" class="model-mark" aria-hidden="true">—</span><span id="chat-model-name" class="model-name">Модель</span></button><div id="model-popover" class="model-popover" role="dialog" aria-label="Провайдер и модель" hidden><div class="popover-row"><label for="mp-provider">Провайдер</label><select id="mp-provider"><option value="ollama">Ollama (локально)</option><option value="openai">OpenAI-совместимый API</option></select></div><div class="popover-row" id="mp-key-row"><label for="mp-key">API-ключ</label><input id="mp-key" type="password" maxlength="400" placeholder="Вставьте ключ" autocomplete="off"><p id="mp-key-state" class="hint"></p></div><div class="popover-row" id="mp-endpoint-row"><label for="mp-endpoint">Адрес API</label><input id="mp-endpoint" type="url" maxlength="240" placeholder="https://open.bigmodel.cn/api/paas/v4"></div><div class="popover-row"><div class="popover-head"><label for="mp-models">Модели</label><button id="mp-refresh" type="button" class="text-button">Обновить</button></div><div id="mp-models" class="mp-models" role="listbox" aria-label="Список моделей"></div></div></div></div><button id="send-chat" type="submit" class="primary icon-button" title="Отправить · Ctrl+Enter" aria-label="Отправить" data-icon="send"></button>
+            </div></form>
         </section>
         <section id="view-tools" class="view tools-view" hidden aria-label="Инструменты">
           <nav class="tool-nav" aria-label="Инструменты"><button data-tool="timers" class="selected" title="Таймеры и будильники">Время</button><button data-tool="apps" title="Запуск приложений">Приложения</button><button data-tool="processes" title="Список процессов">Процессы</button><button data-tool="media" title="Аудио">Аудио</button><button data-tool="files" title="Файлы и сайты">Файлы</button><button data-tool="images" title="Локальные изображения">Изображения</button><button data-tool="qr" title="QR-коды">QR</button></nav>
@@ -128,7 +127,8 @@
               <div class="model-row"><div><label for="weather-city-input">Город</label><input id="weather-city-input" maxlength="64" placeholder="Москва"></div><button id="weather-apply" class="secondary" type="button" title="Сохранить город и обновить погоду"><span data-icon="refresh"></span>Обновить</button></div>
             </fieldset>
             <fieldset><legend>Windows</legend>
-              <div class="two-columns"><div><label for="shortcut">Показать остров</label><select id="shortcut"><option value="F8+G">F8 + G одновременно</option><option value="Ctrl+Shift+Space">Ctrl + Shift + Space</option></select></div><label class="switch-label"><span>Запуск при входе</span><input id="autostart" type="checkbox" role="switch"></label></div>
+              <div class="two-columns"><div><label for="shortcut">Показать остров</label><select id="shortcut"><option value="F8+G">F8 + G одновременно</option><option value="Ctrl+Shift+Space">Ctrl + Shift + Space</option></select></div><label class="switch-label"><span>Запуск при входе</span><input id="autostart" type="checkbox" role="switch"></label>
+              <label class="switch-label"><span>Скрывать остров при бездействии</span><input id="auto-hide" type="checkbox" role="switch"></label></div>
               <p id="autostart-hint" class="hint"></p>
             </fieldset>
             <fieldset><legend>Провайдер модели</legend>

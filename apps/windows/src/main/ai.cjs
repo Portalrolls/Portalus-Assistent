@@ -57,6 +57,35 @@ class OpenAICompat {
     if (typeof content !== 'string') throw new Error('Модель не вернула текст.');
     return content;
   }
+  // Speech-to-text on the provider's OpenAI-compatible /audio/transcriptions.
+  // Model names differ per provider (glm-asr, whisper-large-v3, whisper-1):
+  // try the known ones until the service accepts one.
+  static async transcribe(config, audioBase64, mime) {
+    if (!config.apiKey) throw new Error('Для распознавания речи нужен API-ключ облачного провайдера (Groq, GLM, OpenAI).');
+    const base = apiEndpoint(config.apiEndpoint);
+    const buffer = Buffer.from(audioBase64, 'base64');
+    if (!buffer.length) throw new Error('Аудиозапись пуста.');
+    const extension = /flac/.test(mime) ? 'flac' : /wav/.test(mime) ? 'wav' : /mp4/.test(mime) ? 'm4a' : /mpeg/.test(mime) ? 'mp3' : 'webm';
+    let lastError = null;
+    for (const model of ['glm-asr', 'whisper-large-v3', 'whisper-1']) {
+      try {
+        const form = new FormData();
+        form.append('file', new Blob([buffer], { type: mime }), 'dictation.' + extension);
+        form.append('model', model);
+        const response = await fetch(base + '/audio/transcriptions', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + config.apiKey },
+          body: form, redirect: 'error', signal: AbortSignal.timeout(90000)
+        });
+        if (!response.ok) { await response.body?.cancel(); lastError = new Error('HTTP ' + response.status + ' (' + model + ')'); continue; }
+        const raw = await response.text();
+        if (raw.length > 512 * 1024) throw new Error('Ответ сервиса слишком большой.');
+        let result; try { result = JSON.parse(raw); } catch { lastError = new Error('Некорректный ответ сервиса.'); continue; }
+        if (typeof result?.text !== 'string') { lastError = new Error('Сервис не вернул текст.'); continue; }
+        return result.text.slice(0, 8000);
+      } catch (error) { lastError = error; }
+    }
+    throw new Error('Распознавание не удалось (' + (lastError?.message || 'нет ответа') + '). Провайдер должен поддерживать /audio/transcriptions, либо используйте Windows SAPI.');
+  }
 }
 class LocalAI {
   constructor(getPrefs) { this.getPrefs = getPrefs; this.history = []; this.chatBusy = false; this.imageBusy = false; }

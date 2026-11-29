@@ -39,14 +39,51 @@ function renderRich(content, text) {
     const paragraph = document.createElement('p'); paragraph.textContent = lines[index++]; content.append(paragraph);
   }
 }
+let modelList = [];
 function setChatModels(models, selected) {
-  const select = $('#chat-model-select'); if (!select) return;
-  select.replaceChildren();
-  const names = [...new Set([...(models || []), ...(selected ? [selected] : [])])];
-  if (!names.length) { const option = document.createElement('option'); option.value = ''; option.textContent = 'Модель'; select.append(option); }
-  names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; select.append(option); });
-  select.value = selected || '';
+  modelList = [...new Set([...(models || []), ...(selected ? [selected] : [])])];
   $('#chat-model-mark').textContent = modelInitials(selected);
+  $('#chat-model-name').textContent = selected || 'Модель';
+  renderModelList(selected);
+}
+function renderModelList(selected) {
+  const box = $('#mp-models'); if (!box) return;
+  box.replaceChildren();
+  if (!modelList.length) {
+    const empty = document.createElement('p'); empty.className = 'hint mp-empty'; empty.textContent = 'Список пуст. Обновите после выбора провайдера и ключа.'; box.append(empty);
+    return;
+  }
+  for (const name of modelList) {
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'mp-model' + (name === selected ? ' selected' : '');
+    row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(name === selected));
+    const mark = document.createElement('span'); mark.className = 'mp-model-mark'; mark.textContent = modelInitials(name);
+    const label = document.createElement('span'); label.className = 'mp-model-name'; label.textContent = name;
+    const check = document.createElement('span'); check.className = 'mp-model-check'; if (name === selected) check.append(icon('check'));
+    row.append(mark, label, check);
+    row.addEventListener('click', () => saveModel(name));
+    box.append(row);
+  }
+}
+async function savePrefs(partial, message) {
+  const current = getState(); if (!current) return;
+  const saved = await api('settings.save', { ...current.prefs, ...partial });
+  applyState(saved);
+  if (message) toast(message);
+  return saved;
+}
+async function saveModel(name) {
+  await savePrefs({ model: name }, name ? 'Модель выбрана · ' + name : 'Модель отключена');
+}
+async function reloadModels() {
+  const state = getState(); if (!state) return;
+  try {
+    const list = await api('ollama.models');
+    modelList = list;
+    document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: modelList, selected: state.prefs.model || '' } }));
+    renderModelList(state.prefs.model || '');
+    toast(list.length ? 'Моделей найдено: ' + list.length : 'Модели не найдены. Проверьте адрес, ключ и провайдера.');
+  } catch (error) { toast(error.message, 'error'); }
 }
 function resetMessages() { chatEpoch++; $('#messages').querySelectorAll('.message').forEach(node => node.remove()); $('#chat-empty').hidden = false; }
 function addMessage(role, text) {
@@ -70,12 +107,84 @@ function addMessage(role, text) {
   $('#messages').scrollTop = $('#messages').scrollHeight;
   return content;
 }
+function openPopover(open) {
+  const popover = $('#model-popover'); const chip = $('#model-picker-button');
+  if (!popover || !chip) return;
+  if (!open && popover.hidden) return;
+  popover.hidden = !open;
+  chip.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const state = getState();
+  if (state) {
+    $('#mp-provider').value = state.prefs.provider;
+    $('#mp-endpoint').value = state.prefs.provider === 'openai' ? state.prefs.apiEndpoint : state.prefs.ollamaEndpoint;
+    $('#mp-key').value = '';
+    $('#mp-key-state').textContent = state.hasApiKey ? 'Ключ сохранён в шифрованном хранилище.' : 'Ключ не задан. Облачным сервисам нужен ключ.';
+    $('#mp-key-row').hidden = state.prefs.provider !== 'openai';
+    $('#mp-endpoint-row').hidden = state.prefs.provider !== 'openai';
+    renderModelList(state.prefs.model || '');
+  }
+  // Anchor above the chip, fixed to the window; clamp inside the viewport.
+  const rect = chip.getBoundingClientRect();
+  popover.style.visibility = 'hidden';
+  requestAnimationFrame(() => {
+    const size = popover.getBoundingClientRect();
+    const right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - size.width - 8));
+    let bottom = window.innerHeight - rect.top + 10;
+    if (window.innerHeight - bottom < size.height + 8) bottom = Math.max(8, window.innerHeight - size.height - 8);
+    popover.style.right = right + 'px';
+    popover.style.bottom = bottom + 'px';
+    popover.style.visibility = '';
+  });
+}
+function setupModelPicker() {
+  $('#model-picker-button').addEventListener('click', () => openPopover($('#model-popover').hidden));
+  document.addEventListener('click', event => {
+    if ($('#model-popover').hidden) return;
+    if (event.target.closest('#model-picker')) return;
+    openPopover(false);
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#model-popover').hidden) openPopover(false); });
+  $('#mp-provider').addEventListener('change', () => action(async () => {
+    const provider = $('#mp-provider').value;
+    const saved = await savePrefs({ provider });
+    $('#mp-key-row').hidden = provider !== 'openai';
+    $('#mp-endpoint-row').hidden = provider !== 'openai';
+    $('#mp-endpoint').value = provider === 'openai' ? saved.prefs.apiEndpoint : saved.prefs.ollamaEndpoint;
+    await reloadModels();
+  }, $('#mp-provider')));
+  let endpointTimer = null;
+  $('#mp-endpoint').addEventListener('change', () => {
+    clearTimeout(endpointTimer);
+    endpointTimer = setTimeout(() => action(async () => {
+      const value = $('#mp-endpoint').value.trim();
+      if (!value) return;
+      const key = getState().prefs.provider === 'openai' ? 'apiEndpoint' : 'ollamaEndpoint';
+      await savePrefs({ [key]: value });
+    }, $('#mp-endpoint')), 500);
+  });
+  $('#mp-key').addEventListener('change', () => action(async () => {
+    const key = $('#mp-key').value.trim();
+    if (!key) return;
+    await api('api.key.set', { key });
+    $('#mp-key').value = '';
+    const state = await api('state'); applyState(state);
+    $('#mp-key-state').textContent = 'Ключ сохранён в шифрованном хранилище.';
+    toast('API-ключ сохранён');
+  }, $('#mp-key')));
+  $('#mp-refresh').addEventListener('click', () => action(async () => {
+    // Persist whatever is typed so the request uses the current provider data.
+    const state = getState();
+    const provider = $('#mp-provider').value;
+    const endpoint = $('#mp-endpoint').value.trim();
+    const partial = { provider };
+    if (endpoint) partial[provider === 'openai' ? 'apiEndpoint' : 'ollamaEndpoint'] = endpoint;
+    if (state) await savePrefs(partial);
+    await reloadModels();
+  }, $('#mp-refresh')));
+}
 export function setupChat() {
-  $('#chat-model-select').addEventListener('change', event => action(async () => {
-    const current = getState(); if (!current) return;
-    const saved = await api('settings.save', { ...current.prefs, model: event.target.value });
-    applyState(saved); $('#chat-model-mark').textContent = modelInitials(saved.prefs.model); toast(saved.prefs.model ? 'Модель выбрана · ' + saved.prefs.model : 'Модель отключена');
-  }, $('#chat-model-select')));
+  setupModelPicker();
   $('#chat-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
@@ -117,21 +226,86 @@ export function setupChat() {
     compactSay(result.text);
     if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
   }, $('#read-page')));
-  $('#listen').addEventListener('click', () => action(async () => {
-    $('#chat-input').placeholder = 'Слушаю одну фразу…';
+  // Dictation: record in the renderer, transcribe on the configured provider
+  // (OpenAI-compatible /audio/transcriptions), fall back to Windows SAPI.
+  let recorder = null;
+  let recordStream = null;
+  let recordChunks = [];
+  let recordTimer = null;
+  const listenButton = $('#listen');
+  function setRecording(active) {
+    listenButton.classList.toggle('recording', active);
+    listenButton.title = active ? 'Остановить запись' : 'Продиктовать сообщение голосом';
+    listenButton.setAttribute('aria-label', listenButton.title);
+    $('#chat-input').placeholder = active ? 'Запись… нажмите кнопку, чтобы остановить' : 'Напишите сообщение…';
+  }
+  async function startDictation() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Запись звука недоступна в этом окружении.');
+    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) || '';
+    recorder = new MediaRecorder(recordStream, mime ? { mimeType: mime } : undefined);
+    recordChunks = [];
+    recorder.ondataavailable = event => { if (event.data && event.data.size) recordChunks.push(event.data); };
+    recorder.start();
+    setRecording(true);
+    // Hard cap: 60 s of dictation, then stop automatically.
+    recordTimer = setTimeout(() => { finishDictation().catch(() => {}); }, 60000);
+  }
+  function stopRecording() {
+    return new Promise(resolve => {
+      if (!recorder || recorder.state === 'inactive') return resolve(null);
+      const timeout = setTimeout(() => resolve(null), 1500);
+      recorder.onstop = () => { clearTimeout(timeout); resolve(true); };
+      recorder.stop();
+    });
+  }
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(new Error('Не удалось прочитать аудиозапись.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function finishDictation() {
+    clearTimeout(recordTimer);
+    setRecording(false);
+    const stopped = await stopRecording();
+    recordStream?.getTracks().forEach(track => track.stop());
+    recordStream = null;
+    if (!stopped || !recordChunks.length) { recorder = null; return; }
+    const blob = new Blob(recordChunks, { type: recorder?.mimeType || 'audio/webm' });
+    recorder = null; recordChunks = [];
+    if (blob.size < 1200) { toast('Запись слишком короткая.'); return; }
+    if (blob.size > 12 * 1024 * 1024) { toast('Запись длиннее 60 секунд не поддерживается.', 'error'); return; }
+    listenButton.disabled = true;
     try {
-      const result = await api('voice.listen');
-      if (result.cancelled) return;
-      if (!result.text) { toast('Речь не распознана. Попробуйте текстовый ввод.'); return; }
-      $('#chat-input').value = result.text.slice(0, 8000); $('#chat-input').focus();
-      toast('Диктовка завершена · ' + result.culture + '. Проверьте текст перед отправкой.');
-    } finally { $('#chat-input').placeholder = 'Напишите сообщение…'; }
-  }, $('#listen')));
+      const audio = await blobToBase64(blob);
+      const result = await api('voice.transcribe', { audio, mime: blob.type || 'audio/webm' });
+      if (!result.text) { toast('Речь не распознана.'); return; }
+      const input = $('#chat-input');
+      input.value = ((input.value ? input.value + ' ' : '') + result.text).slice(0, 8000);
+      input.focus();
+      toast('Диктовка готова. Проверьте текст перед отправкой.');
+    } catch (error) {
+      if (getState()?.capabilities.voice) {
+        toast('Сервис распознавания недоступен, пробую Windows SAPI…');
+        const sapi = await api('voice.listen').catch(() => null);
+        if (sapi?.cancelled) return;
+        if (sapi?.text) { $('#chat-input').value = sapi.text.slice(0, 8000); $('#chat-input').focus(); toast('Диктовка SAPI готова. Проверьте текст.'); return; }
+      }
+      throw error;
+    } finally { listenButton.disabled = false; }
+  }
+  listenButton.addEventListener('click', () => action(async () => {
+    if (listenButton.classList.contains('recording')) return finishDictation();
+    await startDictation();
+  }, listenButton));
   document.addEventListener('portalus-state', event => {
     const backend = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;
     if (lastBackend && lastBackend !== backend) resetMessages();
     lastBackend = backend;
-    setChatModels([...($('#model') ? [...$('#model').options].map(option => option.value).filter(Boolean) : [])], event.detail.prefs.model);
+    setChatModels(modelList, event.detail.prefs.model);
   });
   document.addEventListener('portalus-models', event => setChatModels(event.detail.models, event.detail.selected));
 }

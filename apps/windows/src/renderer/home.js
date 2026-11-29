@@ -21,8 +21,7 @@ function renderShortcuts() {
     button.title = item.chord;
     const glyph = document.createElement('span'); glyph.dataset.icon = item.glyph;
     const label = document.createElement('strong'); label.textContent = item.label;
-    const key = document.createElement('small'); key.textContent = item.chord;
-    button.append(glyph, label, key);
+    button.append(glyph, label);
     button.addEventListener('click', () => {
       if (item.id === 'alarm') { selectTool('timers'); $('#alarm-time').focus(); return; }
       if (['chat'].includes(item.id)) { selectTab(item.id); return; }

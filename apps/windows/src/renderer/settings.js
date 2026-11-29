@@ -1,5 +1,12 @@
 import { $, api, action, applyState, applyTheme, getState, setConnection, toast, renderWeather } from './ui.js';
+
 let models = [];
+// Fields the user touched but that are not saved yet. State ticks (media poll
+// every 2 s) must never wipe them, and they auto-save shortly after editing.
+const dirty = new Set();
+let saveTimer = null;
+let saving = false;
+
 function setModels(list, selected) {
   const select = $('#model'); select.replaceChildren();
   const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Не выбрана'; select.append(empty);
@@ -8,45 +15,54 @@ function setModels(list, selected) {
   select.value = selected;
   document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
+
+const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
+
+function isProtected(input) {
+  // Being edited right now, or holding unsaved changes: leave it alone.
+  return dirty.has(input) || input === document.activeElement || input.contains?.(document.activeElement);
+}
+
 export function syncSettings(prefs) {
-  document.querySelectorAll('[name="theme"]').forEach(input => { input.checked = input.value === prefs.theme; });
-  document.querySelectorAll('[name="provider"]').forEach(input => { input.checked = input.value === prefs.provider; });
-  $('#accent').value = prefs.accent;
-  $('#glass').checked = prefs.glass;
-  $('#neumorphism').checked = prefs.neumorphism;
-  $('#reduced-motion').checked = prefs.reducedMotion;
-  $('#motion').value = prefs.motion;
-  $('#live-bars').checked = prefs.liveBars;
-  $('#reminder-sound').checked = prefs.reminderSound;
-  $('#hotbar').checked = prefs.hotbar;
-  $('#hotbar-magnify').checked = prefs.hotbarMagnify;
-  $('#autostart').checked = prefs.autostart;
-  $('#shortcut').value = prefs.shortcut;
-  $('#ollama-endpoint').value = prefs.ollamaEndpoint;
-  $('#api-endpoint').value = prefs.apiEndpoint;
+  if (!dirty.has($('#accent')) && document.activeElement !== $('#accent')) $('#accent').value = prefs.accent;
+  document.querySelectorAll('[name="theme"]').forEach(input => { if (!isProtected(input)) input.checked = input.value === prefs.theme; });
+  document.querySelectorAll('[name="provider"]').forEach(input => { if (!isProtected(input)) input.checked = input.value === prefs.provider; });
+  for (const [id, value] of [['glass', prefs.glass], ['neumorphism', prefs.neumorphism], ['reduced-motion', prefs.reducedMotion],
+    ['live-bars', prefs.liveBars], ['reminder-sound', prefs.reminderSound], ['hotbar', prefs.hotbar], ['hotbar-magnify', prefs.hotbarMagnify],
+    ['autostart', prefs.autostart], ['auto-hide', prefs.autoHide], ['speak-replies', prefs.speakReplies]]) {
+    const input = $('#' + id); if (input && !isProtected(input)) input.checked = value;
+  }
+  for (const [id, value] of [['motion', prefs.motion], ['shortcut', prefs.shortcut], ['ollama-endpoint', prefs.ollamaEndpoint],
+    ['api-endpoint', prefs.apiEndpoint], ['image-endpoint', prefs.imageEndpoint], ['model', prefs.model]]) {
+    const input = $('#' + id); if (input && !isProtected(input)) input.value = value;
+  }
+  const city = $('#weather-city-input');
+  if (!city.value && !isProtected(city)) city.value = prefs.weatherCity;
   $('#provider-ollama').hidden = prefs.provider !== 'ollama';
   $('#provider-api').hidden = prefs.provider !== 'openai';
-  $('#image-endpoint').value = prefs.imageEndpoint;
-  $('#speak-replies').checked = prefs.speakReplies;
-  if (!$('#weather-city-input').value) $('#weather-city-input').value = prefs.weatherCity;
   setModels(models, prefs.model);
 }
+
 function readSettings() {
+  const prefs = getState()?.prefs || {};
+  const theme = document.querySelector('[name="theme"]:checked');
+  const provider = document.querySelector('[name="provider"]:checked');
   return {
-    theme: document.querySelector('[name="theme"]:checked').value,
+    theme: theme ? theme.value : prefs.theme || 'black',
     accent: $('#accent').value, glass: $('#glass').checked,
     neumorphism: $('#neumorphism').checked, reducedMotion: $('#reduced-motion').checked,
     motion: $('#motion').value, liveBars: $('#live-bars').checked, reminderSound: $('#reminder-sound').checked,
     hotbar: $('#hotbar').checked, hotbarMagnify: $('#hotbar-magnify').checked,
-    weatherCity: $('#weather-city-input').value.trim() || getState()?.prefs?.weatherCity || 'Москва',
-    autostart: $('#autostart').checked, shortcut: $('#shortcut').value,
-    provider: document.querySelector('[name="provider"]:checked').value,
+    weatherCity: $('#weather-city-input').value.trim() || prefs.weatherCity || 'Москва',
+    autostart: $('#autostart').checked, autoHide: $('#auto-hide').checked, shortcut: $('#shortcut').value,
+    provider: provider ? provider.value : prefs.provider || 'ollama',
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
     model: $('#model').value,
     imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
-    memory: getState()?.prefs?.memory || { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
+    memory: prefs.memory || { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
   };
 }
+
 export async function checkConnection() {
   try {
     models = await api('ollama.models');
@@ -59,22 +75,48 @@ export async function checkConnection() {
     setConnection(false, error.message); $('#models-status').textContent = error.message; throw error;
   }
 }
+
+// Debounced auto-save: edits survive cursor moves, tab switches and state ticks.
+async function flushSettings() {
+  if (saving || !dirty.size || !window.portalus) return;
+  saving = true;
+  const saved = [...dirty];
+  try {
+    const next = await api('settings.save', readSettings());
+    applyState(next); syncSettings(next.prefs);
+    saved.forEach(key => dirty.delete(key));
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally { saving = false; }
+}
+
+function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(flushSettings, 700); }
+
+// API key: saved to the encrypted store separately, never through preferences.
+async function submitApiKey(input) {
+  const key = input.value.trim();
+  if (!key) return;
+  await action(async () => {
+    await api('api.key.set', { key });
+    input.value = '';
+    const state = await api('state'); applyState(state);
+    toast('API-ключ сохранён в шифрованном хранилище');
+  });
+}
+
 export function setupSettings() {
   $('#settings-form').addEventListener('submit', event => {
     event.preventDefault();
     const button = event.submitter;
     action(async () => {
       const next = await api('settings.save', readSettings());
+      dirty.clear(); clearTimeout(saveTimer);
       applyState(next); syncSettings(next.prefs);
-      const key = $('#api-key').value.trim();
-      if (key) {
-        await api('api.key.set', { key });
-        $('#api-key').value = '';
-        toast('API-ключ сохранён в шифрованном хранилище');
-      }
+      await submitApiKey($('#api-key'));
       toast('Настройки сохранены');
     }, button);
   });
+  $('#api-key').addEventListener('change', () => submitApiKey($('#api-key')));
   $('#api-key-clear').addEventListener('click', () => action(async () => {
     await api('api.key.clear');
     $('#api-key').value = '';
@@ -85,25 +127,38 @@ export function setupSettings() {
     if (!city) throw new Error('Введите название города.');
     const value = await api('weather.fetch', { city });
     const next = getState();
-    if (next) { next.prefs.weatherCity = city; }
+    if (next) { next.prefs.weatherCity = city; dirty.delete($('#weather-city-input')); }
     renderWeather(value);
     toast('Погода для «' + value.city + '» обновлена');
   }, $('#weather-apply')));
   $('#load-models').addEventListener('click', () => action(async () => {
     // The changed endpoint must be validated/persisted before the native client uses it.
-    const next = await api('settings.save', readSettings()); applyState(next); syncSettings(next.prefs);
+    const next = await api('settings.save', readSettings());
+    dirty.clear(); applyState(next); syncSettings(next.prefs);
     await checkConnection(); toast('Список моделей обновлён');
   }, $('#load-models')));
   $('#check-connection').addEventListener('click', () => action(checkConnection, $('#check-connection')));
-  for (const selector of ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar-magnify']) {
-    document.querySelectorAll(selector).forEach(input => input.addEventListener('input', () => {
-      applyTheme(readSettings());
-      if (input.name === 'provider') {
-        $('#provider-ollama').hidden = input.value !== 'ollama';
-        $('#provider-api').hidden = input.value !== 'openai';
-      }
-    }));
+
+  for (const selector of CONTROL_SELECTORS) {
+    document.querySelectorAll(selector).forEach(input => {
+      const onChange = () => {
+        dirty.add(input);
+        applyTheme(readSettings());
+        if (input.name === 'provider') {
+          $('#provider-ollama').hidden = input.value !== 'ollama';
+          $('#provider-api').hidden = input.value !== 'openai';
+        }
+        scheduleSave();
+      };
+      input.addEventListener('input', onChange);
+      input.addEventListener('change', onChange);
+      // Leaving the page or the app must not lose an unsaved edit.
+      input.addEventListener('blur', () => { if (dirty.has(input)) scheduleSave(); });
+    });
   }
+  document.addEventListener('portalus-tab', () => { if (dirty.size) scheduleSave(); });
+  window.addEventListener('beforeunload', () => { if (dirty.size) flushSettings(); });
+
   let backend = '';
   document.addEventListener('portalus-state', event => {
     const next = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;

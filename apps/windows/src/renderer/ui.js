@@ -69,10 +69,10 @@ function timerCard() {
   const badge = $('#timer-card-state'); const timeNode = $('#timer-card-time'); const label = $('#timer-card-label');
   if (!soonest) {
     timeNode.textContent = '00:00'; timeNode.classList.remove('running');
-    label.textContent = 'Быстрый старт'; badge.textContent = ''; return;
+    label.hidden = true; badge.textContent = ''; return;
   }
   timeNode.textContent = reminderTime(soonest); timeNode.classList.add('running');
-  label.textContent = soonest.label || 'Таймер идёт'; badge.textContent = '';
+  label.textContent = soonest.label || 'Таймер идёт'; label.hidden = false; badge.textContent = '';
 }
 function weatherIcon(kind) {
   const node = $('#weather-icon');
@@ -83,6 +83,15 @@ export function renderWeather(value) {
   if (!value) return;
   $('#weather-temp').textContent = value.temperature != null ? String(value.temperature) + '°' : '--°';
   $('#weather-text').textContent = value.text || '';
+  const tooltip = [
+    [value.city, value.country].filter(Boolean).join(', ') || '',
+    value.text || '',
+    value.min != null && value.max != null ? value.min + '…' + value.max + '°' : '',
+    value.wind != null ? value.wind + ' км/ч' : ''
+  ].filter(Boolean).join(' · ');
+  const chip = $('#weather-card');
+  chip.title = tooltip || 'Обновить погоду';
+  chip.setAttribute('aria-label', 'Погода: ' + tooltip);
   $('#weather-city').textContent = value.city || '';
   $('#weather-minmax').textContent = value.min != null ? value.min + '° … ' + value.max + '°' : '';
   $('#weather-wind').textContent = value.wind != null ? value.wind + ' км/ч' : '';
@@ -107,7 +116,8 @@ export function applyState(next) {
   $('#panel').hidden = !next.expanded;
   $('#footer-shortcut').textContent = next.shortcutStatus;
   $('#header-status').textContent = next.platform === 'win32' ? 'Локальный помощник · Windows' : 'Системные функции требуют Windows';
-  $('#chat-model').textContent = next.prefs.model || 'Модель не выбрана';
+  const chatModelName = $('#chat-model-name');
+  if (chatModelName) chatModelName.textContent = next.prefs.model || 'Модель';
   $('#workspace-path').textContent = next.workspace || 'Рабочая папка не выбрана.';
   const media = next.media || {};
   const track = media.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : 'Ничего не играет';
@@ -121,7 +131,7 @@ export function applyState(next) {
   $('#media-toggle-icon').replaceChildren(icon(media.playing ? 'pause' : 'play'));
   $('#media-state').textContent = media.available ? (media.playing ? 'Играет' : 'Пауза') : '';
   $('#autostart').disabled = !next.capabilities.autostart;
-  $('#listen').disabled = !next.capabilities.voice;
+  $('#listen').disabled = !(next.hasApiKey || next.capabilities.voice);
   $('#speak-replies').disabled = !next.capabilities.voice;
   $('#autostart-hint').textContent = next.capabilities.autostart ? 'Windows или администратор могут отключить автозапуск в настройках системы.' : 'Автозапуск доступен только после установки Windows-сборки.';
   $('#provider-ollama').hidden = next.prefs.provider !== 'ollama';
