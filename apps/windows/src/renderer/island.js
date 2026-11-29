@@ -17,7 +17,11 @@ export function setupIsland() {
   const context = compact.querySelector('.compact-status');
   const timerIcon = icon('clock');
   timerLabel = document.createElement('span');
-  context.replaceChildren($('#compact-dot'), timerIcon, timerLabel);
+  const wave = document.createElement('span');
+  wave.className = 'status-wave';
+  wave.setAttribute('aria-hidden', 'true');
+  wave.replaceChildren(...[0, 1, 2].map(() => document.createElement('i')));
+  context.replaceChildren($('#compact-dot'), timerIcon, timerLabel, wave);
   context.hidden = true;
   compact.querySelector('.compact-divider').hidden = true;
   compact.addEventListener('click', () => { if (activeTimer) selectTool('timers'); });
@@ -67,4 +71,5 @@ export function refreshCompact() {
   $('.compact-status').hidden = !seconds;
   const text = seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
   if (timerLabel.textContent !== text) timerLabel.textContent = text;
+  compact.dataset.state = seconds ? 'timer' : 'idle';
 }

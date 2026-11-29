@@ -50,6 +50,7 @@ internal class PortalusIslandView(
   private val play = mediaButton("Играть", "playPause")
   private val next = mediaButton("Следующий", "next")
   private val accessButton = button("Разрешить доступ") { PortalusRuntime.openSettings(context, "notifications") }
+  private var musicAnimator: ValueAnimator? = null
 
   init {
     orientation = VERTICAL
@@ -211,6 +212,24 @@ internal class PortalusIslandView(
   private fun updateHeader(playing: Boolean) {
     signal.visibility = if (playing && !expanded) VISIBLE else GONE
     chevron.rotation = if (expanded) 180f else 0f
+    if (playing && !expanded && musicAnimator == null) {
+      musicAnimator = ValueAnimator.ofFloat(0.82f, 1.12f).apply {
+        duration = 720
+        repeatMode = ValueAnimator.REVERSE
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { animator ->
+          val scale = animator.animatedValue as Float
+          signal.scaleX = scale
+          signal.scaleY = 0.82f + (scale - 0.82f) * 0.72f
+        }
+        start()
+      }
+    } else if ((!playing || expanded) && musicAnimator != null) {
+      musicAnimator?.cancel()
+      musicAnimator = null
+      signal.scaleX = 1f
+      signal.scaleY = 1f
+    }
     val state = if (expanded) "Свернуть остров" else if (playing) "Раскрыть остров · играет музыка" else "Раскрыть остров"
     if (header.contentDescription != state) header.contentDescription = state
   }

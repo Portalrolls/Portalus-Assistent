@@ -16,6 +16,14 @@ body[data-theme="white"] { --surface: #fafafa; --raised: #fff; --line: #2223; }
 .compact-status { margin-left: auto; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .compact-status svg { width: 15px; height: 15px; color: var(--muted); }
 .compact-status:not([hidden]) + .compact-chevron { margin-left: 0; }
+.compact[data-state="timer"] .compact-status { color: var(--accent); }
+.status-wave { display: inline-flex; align-items: center; gap: 2px; height: 16px; margin-left: 2px; }
+.status-wave i { display: block; width: 2px; height: 6px; border-radius: 2px; background: currentColor; animation: portalus-wave 900ms ease-in-out infinite alternate; }
+.status-wave i:nth-child(2) { height: 11px; animation-delay: 140ms; }
+.status-wave i:nth-child(3) { height: 8px; animation-delay: 280ms; }
+.compact:not([data-state="timer"]) .status-wave { display: none; }
+.compact[data-state="timer"] .compact-dot { animation: portalus-breathe 1.8s ease-in-out infinite; }
+.panel:not([hidden]) { animation: portalus-panel-in 170ms cubic-bezier(.2,.8,.2,1) both; transform-origin: top center; }
 .status-dot.connected { box-shadow: none; }
 .panel { animation-duration: 170ms; animation-delay: 20ms; }
 .panel-header { min-height: 60px; }
@@ -29,4 +37,8 @@ body[data-theme="white"] { --surface: #fafafa; --raised: #fff; --line: #2223; }
 .quick-actions button:hover { background: var(--hover); }
 .quick-actions button svg { width: 20px; height: 20px; }
 .compact:focus-visible, .quick-actions button:focus-visible { outline-offset: -3px; }
+@keyframes portalus-wave { from { transform: scaleY(.55); opacity: .55; } to { transform: scaleY(1.15); opacity: 1; } }
+@keyframes portalus-breathe { 0%, 100% { transform: scale(.85); opacity: .7; } 50% { transform: scale(1.15); opacity: 1; } }
+@keyframes portalus-panel-in { from { opacity: 0; transform: translateY(-5px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .status-wave i, .compact[data-state="timer"] .compact-dot { animation: none; } }
 @media (max-width: 450px) { .quick-actions { grid-template-columns: repeat(2, 1fr); } }
