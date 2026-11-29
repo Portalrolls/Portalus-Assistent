@@ -6,6 +6,9 @@ let voice;
 let activeTimer;
 let latestMedia = null;
 let compactNode;
+let assistantLine = '';
+let assistantLineUntil = 0;
+let musicWave;
 
 export function setupIsland() {
   const link = document.createElement('link');
@@ -15,6 +18,12 @@ export function setupIsland() {
 
   const compact = $('#compact');
   compactNode = compact;
+  musicWave = document.createElement('div');
+  musicWave.className = 'music-wave';
+  musicWave.setAttribute('aria-hidden', 'true');
+  musicWave.hidden = true;
+  musicWave.replaceChildren(...Array.from({ length: 18 }, () => document.createElement('i')));
+  compact.parentElement.insertBefore(musicWave, compact.nextSibling);
   compact.setAttribute('aria-controls', 'panel');
   compact.setAttribute('aria-expanded', 'false');
   const context = compact.querySelector('.compact-status');
@@ -63,6 +72,14 @@ export function setupIsland() {
     latestMedia = media || null;
     refreshCompact(latestMedia);
   });
+  document.addEventListener('portalus-compact-message', event => {
+    const text = String(event.detail?.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    assistantLine = text.slice(0, 150);
+    assistantLineUntil = Date.now() + 9000;
+    refreshCompact(latestMedia);
+  });
+  window.setInterval(() => refreshCompact(latestMedia), 1000);
 }
 
 function focusTool(tool, selector) {
@@ -74,8 +91,12 @@ export function refreshCompact(media = latestMedia) {
   const seconds = activeTimer ? Math.max(0, Math.ceil((activeTimer.dueAt - Date.now()) / 1000)) : 0;
   const playingTitle = media?.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : '';
   const hasMedia = Boolean(playingTitle);
-  $('.compact-status').hidden = !seconds && !hasMedia;
-  const text = hasMedia ? playingTitle : seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
+  const showAssistant = assistantLine && assistantLineUntil > Date.now();
+  if (!showAssistant) assistantLine = '';
+  const playing = Boolean(media?.playing && hasMedia);
+  $('.compact-status').hidden = !showAssistant && !seconds && !hasMedia;
+  const text = showAssistant ? assistantLine : hasMedia ? playingTitle : seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
   if (timerLabel.textContent !== text) timerLabel.textContent = text;
-  compactNode?.setAttribute('data-state', hasMedia ? 'music' : seconds ? 'timer' : 'idle');
+  compactNode?.setAttribute('data-state', showAssistant ? 'assistant' : hasMedia ? 'music' : seconds ? 'timer' : 'idle');
+  if (musicWave) musicWave.hidden = !playing || showAssistant;
 }

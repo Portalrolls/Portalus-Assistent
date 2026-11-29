@@ -3,6 +3,9 @@ import { icon } from './icons.js';
 let busy = false;
 let chatEpoch = 0;
 let lastBackend = '';
+function compactSay(text) {
+  document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text } }));
+}
 function resetMessages() { chatEpoch++; $('#messages').querySelectorAll('.message').forEach(node => node.remove()); $('#chat-empty').hidden = false; }
 function addMessage(role, text) {
   $('#chat-empty').hidden = true;
@@ -39,6 +42,7 @@ export function setupChat() {
       if (epoch !== chatEpoch) return;
       if (result.clear) { resetMessages(); addMessage('assistant', result.text); }
       else pending.textContent = result.text;
+      compactSay(result.text);
       if (result.navigate) selectTab(result.navigate);
       if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
     } catch (error) { if (epoch === chatEpoch) pending.textContent = error.message; toast(error.message, 'error'); }
@@ -54,6 +58,7 @@ export function setupChat() {
     const result = await api('screen.capture', { question });
     if (result.cancelled) { pending.textContent = 'Анализ экрана отменён.'; return; }
     pending.textContent = result.text;
+    compactSay(result.text);
     if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
   }, $('#see-screen')));
   $('#read-page').addEventListener('click', () => action(async () => {
@@ -61,6 +66,7 @@ export function setupChat() {
     const pending = addMessage('assistant', 'Читаю видимую страницу…');
     const result = await api('browser.read', { question });
     pending.textContent = result.text;
+    compactSay(result.text);
     if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
   }, $('#read-page')));
   $('#listen').addEventListener('click', () => action(async () => {
