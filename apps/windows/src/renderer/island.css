@@ -42,3 +42,12 @@ body[data-theme="white"] { --surface: #fafafa; --raised: #fff; --line: #2223; }
 @keyframes portalus-panel-in { from { opacity: 0; transform: translateY(-5px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .status-wave i, .compact[data-state="timer"] .compact-dot, .compact[data-state="music"] .compact-dot { animation: none; } }
 @media (max-width: 450px) { .quick-actions { grid-template-columns: repeat(2, 1fr); } }
+
+/* Keep the compact island editorial rather than pill-heavy. */
+.island { width: min(320px, calc(100vw - 32px)); border-radius: 20px; box-shadow: var(--shadow); }
+.island.expanded { width: min(720px, calc(100vw - 32px)); border-radius: 18px; }
+.compact { height: 50px; min-height: 50px; padding-inline: 17px; border-radius: 20px; gap: 12px; }
+.compact-status { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-button.selected { background: transparent; box-shadow: inset 0 -2px var(--accent); }
+.quick-actions button { border-radius: 0; background: transparent; }
+.quick-actions button:hover { background: var(--hover); }

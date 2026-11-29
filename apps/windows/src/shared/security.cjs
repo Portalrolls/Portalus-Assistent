@@ -4,7 +4,7 @@ const { normalizeMemory, cleanUrl } = require('./memory.cjs');
 const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
 const THEMES = Object.freeze(['black', 'white', 'lavender']);
 const DEFAULT_PREFS = Object.freeze({
-  theme: 'black', accent: '#B8ACFF', glass: true, neumorphism: false,
+  theme: 'black', accent: '#B8ACFF', glass: false, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
   ollamaEndpoint: 'http://127.0.0.1:11434', model: '',
   imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
