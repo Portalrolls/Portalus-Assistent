@@ -4,9 +4,12 @@ const { normalizeMemory, cleanUrl } = require('./memory.cjs');
 const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
 const THEMES = Object.freeze(['black', 'white', 'lavender']);
 const PROVIDERS = Object.freeze(['ollama', 'openai']);
+const MOTIONS = Object.freeze(['springy', 'standard', 'calm']);
 const DEFAULT_PREFS = Object.freeze({
   theme: 'black', accent: '#B8ACFF', glass: false, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
+  motion: 'springy', liveBars: true, reminderSound: true,
+  hotbar: true, hotbarMagnify: true, weatherCity: 'Москва',
   provider: 'ollama',
   ollamaEndpoint: 'http://127.0.0.1:11434',
   apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
@@ -80,13 +83,20 @@ function apiEndpoint(value) {
   if (pathName.length > 100 || !/^\/[A-Za-z0-9._/-]*$/.test(pathName)) fail('Путь адреса API слишком длинный или содержит недопустимые символы.');
   return url.origin + pathName;
 }
+function cityName(value) {
+  text(value, 64);
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ,.-]{0,63}$/u.test(value)) fail('Некорректное название города.');
+  return value;
+}
 function prefs(value) {
   object(value, Object.keys(DEFAULT_PREFS));
   const next = { ...DEFAULT_PREFS, ...value };
   if (!THEMES.includes(next.theme)) fail('Неизвестная тема.');
   if (!/^#[0-9A-Fa-f]{6}$/.test(next.accent)) fail('Некорректный цвет.');
-  for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
+  for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies', 'liveBars', 'reminderSound', 'hotbar', 'hotbarMagnify']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
   if (!['F8+G', 'Ctrl+Shift+Space'].includes(next.shortcut)) fail('Неизвестное сочетание.');
+  if (!MOTIONS.includes(next.motion)) fail('Неизвестный стиль анимации.');
+  next.weatherCity = cityName(next.weatherCity);
   if (!PROVIDERS.includes(next.provider)) fail('Неизвестный провайдер модели.');
   next.ollamaEndpoint = endpoint(next.ollamaEndpoint);
   next.apiEndpoint = apiEndpoint(next.apiEndpoint);
@@ -113,6 +123,8 @@ const SCHEMAS = Object.freeze({
   'reminders.cancel': value => { object(value, ['id']); text(value.id, 50); return value; },
   'media.snapshot': value => object(value, []),
   'media.toggle': value => object(value, []),
+  'media.next': value => object(value, []),
+  'media.prev': value => object(value, []),
   'ollama.models': value => object(value, []),
   'chat.send': value => { object(value, ['text']); text(value.text, 8000); return value; },
   'chat.clear': value => object(value, []),
@@ -125,11 +137,13 @@ const SCHEMAS = Object.freeze({
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
-  'external.open': value => { object(value, ['url']); text(value.url, 2000); const u = new URL(value.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('Разрешены только HTTP(S) ссылки без credentials.'); return { url: u.href }; }
+  'external.open': value => { object(value, ['url']); text(value.url, 2000); const u = new URL(value.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('Разрешены только HTTP(S) ссылки без credentials.'); return { url: u.href }; },
+  'weather.fetch': value => { object(value, ['city']); if (value.city !== undefined) value.city = cityName(value.city); return value; },
+  'pair.info': value => object(value, [])
 });
 function validateRequest(request) {
   object(request, ['action', 'data']);
   if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
   return { action: request.action, data: SCHEMAS[request.action](request.data) };
 }
-module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, prefs, validateRequest, PROVIDERS };
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, cityName, prefs, validateRequest, PROVIDERS };

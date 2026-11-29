@@ -1,4 +1,4 @@
-import { $, selectTab, selectTool } from './ui.js';
+import { $, selectTab, selectTool, getState } from './ui.js';
 import { icon } from './icons.js';
 
 let timerLabel;
@@ -9,6 +9,7 @@ let compactNode;
 let assistantLine = '';
 let assistantLineUntil = 0;
 let musicWave;
+let ringTimer;
 
 export function setupIsland() {
   const link = document.createElement('link');
@@ -51,13 +52,10 @@ export function setupIsland() {
     $('#listen').click();
   });
   const quick = $('.quick-actions');
-  quick.replaceChildren(voice,
+  if (quick) quick.replaceChildren(voice,
     button('Таймер', 'clock', () => focusTool('timers', '#timer-minutes')),
     button('Будильник', 'bell', () => focusTool('timers', '#alarm-time')),
-    button('Аудио', 'headphones', () => focusTool('media', '#refresh-devices')));
-  $('.home-hero .eyebrow').remove();
-  $('#home-clock').parentElement.parentElement.querySelector('.action-caption').textContent = 'Помощник';
-  $('.section-heading > .muted').remove();
+    button('QR', 'qr', () => focusTool('qr', '#qr-text')));
   $('#tool-timers h2').textContent = 'Таймеры и будильники';
   $('#compact-dot').hidden = true;
   $('#open-sound-settings').title = 'Открыть параметры Windows';
@@ -79,6 +77,12 @@ export function setupIsland() {
     assistantLineUntil = Date.now() + 9000;
     refreshCompact(latestMedia);
   });
+  // Call effect: the pill pulses like an incoming call for a few seconds.
+  document.addEventListener('portalus-ring', () => {
+    compactNode.setAttribute('data-ring', 'true');
+    clearTimeout(ringTimer);
+    ringTimer = setTimeout(() => compactNode.removeAttribute('data-ring'), 4500);
+  });
   window.setInterval(() => refreshCompact(latestMedia), 1000);
 }
 
@@ -93,10 +97,11 @@ export function refreshCompact(media = latestMedia) {
   const hasMedia = Boolean(playingTitle);
   const showAssistant = assistantLine && assistantLineUntil > Date.now();
   if (!showAssistant) assistantLine = '';
+  const liveBars = getState()?.prefs.liveBars !== false;
   const playing = Boolean(media?.playing && hasMedia);
   $('.compact-status').hidden = !showAssistant && !seconds && !hasMedia;
   const text = showAssistant ? assistantLine : hasMedia ? playingTitle : seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
   if (timerLabel.textContent !== text) timerLabel.textContent = text;
   compactNode?.setAttribute('data-state', showAssistant ? 'assistant' : hasMedia ? 'music' : seconds ? 'timer' : 'idle');
-  if (musicWave) musicWave.hidden = !playing || showAssistant;
+  if (musicWave) musicWave.hidden = !playing || showAssistant || !liveBars;
 }

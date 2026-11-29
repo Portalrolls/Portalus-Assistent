@@ -62,3 +62,24 @@ test('media bridge exposes only fixed snapshot and toggle operations', () => {
   assert.match(scriptArgs('media').join(' '), /media\.ps1/);
   assert.throws(() => scriptArgs('media', ['toggle']));
 });
+
+test('appearance prefs accept three motion styles and a sane city', () => {
+  const base = { ...require('../src/shared/security.cjs').DEFAULT_PREFS, memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} } };
+  for (const motion of ['springy', 'standard', 'calm']) {
+    assert.equal(prefs({ ...base, motion }).motion, motion);
+  }
+  assert.throws(() => prefs({ ...base, motion: 'wobbly' }));
+  assert.equal(prefs({ ...base, weatherCity: 'Санкт-Петербург' }).weatherCity, 'Санкт-Петербург');
+  assert.throws(() => prefs({ ...base, weatherCity: '' }));
+  assert.throws(() => prefs({ ...base, weatherCity: '<script>' }));
+  assert.throws(() => prefs({ ...base, hotbar: 'yes' }));
+  assert.equal(prefs({ ...base, hotbar: false, liveBars: false, reminderSound: false }).hotbar, false);
+});
+
+test('weather and pair operations validate city bounds and empty payloads', () => {
+  assert.deepEqual(validateRequest({ action: 'weather.fetch', data: { city: 'Москва' } }), { action: 'weather.fetch', data: { city: 'Москва' } });
+  assert.deepEqual(validateRequest({ action: 'weather.fetch', data: {} }), { action: 'weather.fetch', data: {} });
+  assert.throws(() => validateRequest({ action: 'weather.fetch', data: { city: 'A'.repeat(65) } }));
+  assert.throws(() => validateRequest({ action: 'weather.fetch', data: { city: 'bad\ncity' } }));
+  assert.deepEqual(validateRequest({ action: 'pair.info', data: {} }), { action: 'pair.info', data: {} });
+});

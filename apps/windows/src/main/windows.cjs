@@ -51,6 +51,8 @@ class WindowsAdapter {
   terminate(pid, started) { return this.run('terminate', [pid, started]); }
   mediaSnapshot() { return this.run('media', [], { action: 'snapshot' }, 12000); }
   mediaToggle() { return this.run('media', [], { action: 'toggle' }, 12000); }
+  mediaNext() { return this.run('media', [], { action: 'next' }, 12000); }
+  mediaPrev() { return this.run('media', [], { action: 'prev' }, 12000); }
   launch(id, shell) {
     this.requireWindows();
     if (!APP_IDS.includes(id)) throw new Error('Неизвестное приложение.');

@@ -1,4 +1,4 @@
-import { $, api, action, applyState, applyTheme, getState, setConnection, toast } from './ui.js';
+import { $, api, action, applyState, applyTheme, getState, setConnection, toast, renderWeather } from './ui.js';
 let models = [];
 function setModels(list, selected) {
   const select = $('#model'); select.replaceChildren();
@@ -15,6 +15,11 @@ export function syncSettings(prefs) {
   $('#glass').checked = prefs.glass;
   $('#neumorphism').checked = prefs.neumorphism;
   $('#reduced-motion').checked = prefs.reducedMotion;
+  $('#motion').value = prefs.motion;
+  $('#live-bars').checked = prefs.liveBars;
+  $('#reminder-sound').checked = prefs.reminderSound;
+  $('#hotbar').checked = prefs.hotbar;
+  $('#hotbar-magnify').checked = prefs.hotbarMagnify;
   $('#autostart').checked = prefs.autostart;
   $('#shortcut').value = prefs.shortcut;
   $('#ollama-endpoint').value = prefs.ollamaEndpoint;
@@ -23,6 +28,7 @@ export function syncSettings(prefs) {
   $('#provider-api').hidden = prefs.provider !== 'openai';
   $('#image-endpoint').value = prefs.imageEndpoint;
   $('#speak-replies').checked = prefs.speakReplies;
+  if (!$('#weather-city-input').value) $('#weather-city-input').value = prefs.weatherCity;
   setModels(models, prefs.model);
 }
 function readSettings() {
@@ -30,6 +36,9 @@ function readSettings() {
     theme: document.querySelector('[name="theme"]:checked').value,
     accent: $('#accent').value, glass: $('#glass').checked,
     neumorphism: $('#neumorphism').checked, reducedMotion: $('#reduced-motion').checked,
+    motion: $('#motion').value, liveBars: $('#live-bars').checked, reminderSound: $('#reminder-sound').checked,
+    hotbar: $('#hotbar').checked, hotbarMagnify: $('#hotbar-magnify').checked,
+    weatherCity: $('#weather-city-input').value.trim() || getState()?.prefs?.weatherCity || 'Москва',
     autostart: $('#autostart').checked, shortcut: $('#shortcut').value,
     provider: document.querySelector('[name="provider"]:checked').value,
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
@@ -71,13 +80,22 @@ export function setupSettings() {
     $('#api-key').value = '';
     toast('API-ключ удалён');
   }, $('#api-key-clear')));
+  $('#weather-apply').addEventListener('click', () => action(async () => {
+    const city = $('#weather-city-input').value.trim();
+    if (!city) throw new Error('Введите название города.');
+    const value = await api('weather.fetch', { city });
+    const next = getState();
+    if (next) { next.prefs.weatherCity = city; }
+    renderWeather(value);
+    toast('Погода для «' + value.city + '» обновлена');
+  }, $('#weather-apply')));
   $('#load-models').addEventListener('click', () => action(async () => {
     // The changed endpoint must be validated/persisted before the native client uses it.
     const next = await api('settings.save', readSettings()); applyState(next); syncSettings(next.prefs);
     await checkConnection(); toast('Список моделей обновлён');
   }, $('#load-models')));
   $('#check-connection').addEventListener('click', () => action(checkConnection, $('#check-connection')));
-  for (const selector of ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion']) {
+  for (const selector of ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar-magnify']) {
     document.querySelectorAll(selector).forEach(input => input.addEventListener('input', () => {
       applyTheme(readSettings());
       if (input.name === 'provider') {

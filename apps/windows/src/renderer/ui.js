@@ -8,7 +8,8 @@ export async function api(action, data = {}) {
   return window.portalus.request(action, data);
 }
 export function toast(message, kind = '') {
-  const node = $('#toast'); node.textContent = message; node.className = 'toast ' + kind; node.hidden = false;
+  const node = $('#toast'); if (!node) return;
+  node.textContent = message; node.className = 'toast ' + kind; node.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { node.hidden = true; }, kind === 'error' ? 6500 : 4200);
 }
 export async function action(callback, button) {
@@ -27,7 +28,7 @@ export function selectTab(tab) {
   document.dispatchEvent(new CustomEvent('portalus-tab', { detail: tab }));
 }
 export function selectTool(tool) {
-  if (!['timers', 'apps', 'processes', 'media', 'files', 'images'].includes(tool)) return;
+  if (!['timers', 'apps', 'processes', 'media', 'files', 'images', 'qr'].includes(tool)) return;
   selectTab('tools');
   document.querySelectorAll('[data-tool]').forEach(button => button.classList.toggle('selected', button.dataset.tool === tool));
   document.querySelectorAll('.tool-section').forEach(section => { section.hidden = section.id !== 'tool-' + tool; });
@@ -35,7 +36,6 @@ export function selectTool(tool) {
 }
 export function setConnection(connected, detail) {
   $('#connection-dot').classList.toggle('connected', connected);
-  $('#compact-dot').classList.toggle('connected', connected);
   $('#connection-title').textContent = connected ? 'Сервер модели доступен' : 'Модель не подключена';
   $('#connection-detail').textContent = detail;
 }
@@ -55,7 +55,7 @@ function renderReminders() {
       const row = document.createElement('div'); row.className = 'reminder-row';
       row.append(icon(item.kind === 'alarm' ? 'bell' : 'clock'));
       const info = document.createElement('div'); const label = document.createElement('strong'); label.textContent = item.label;
-      const kind = document.createElement('small'); kind.textContent = item.kind === 'alarm' ? 'Одноразовый будильник' : 'Таймер'; info.append(label, kind);
+      const kind = document.createElement('small'); kind.textContent = item.kind === 'alarm' ? 'Будильник' : 'Таймер'; info.append(label, kind);
       const time = document.createElement('time'); time.dataset.reminderId = item.id; time.textContent = reminderTime(item);
       const cancel = document.createElement('button'); cancel.className = 'icon-button'; cancel.title = 'Отменить «' + item.label + '»'; cancel.setAttribute('aria-label', cancel.title); cancel.append(icon('close'));
       cancel.addEventListener('click', () => action(() => api('reminders.cancel', { id: item.id }), cancel));
@@ -63,10 +63,35 @@ function renderReminders() {
     });
   }
 }
+function timerCard() {
+  if (!state) return;
+  const soonest = state.reminders.reduce((acc, row) => row.kind === 'timer' && (!acc || row.dueAt < acc.dueAt) ? row : acc, null);
+  const badge = $('#timer-card-state'); const timeNode = $('#timer-card-time'); const label = $('#timer-card-label');
+  if (!soonest) {
+    timeNode.textContent = '00:00'; timeNode.classList.remove('running');
+    label.textContent = 'Быстрый старт'; badge.textContent = ''; return;
+  }
+  timeNode.textContent = reminderTime(soonest); timeNode.classList.add('running');
+  label.textContent = soonest.label || 'Таймер идёт'; badge.textContent = '';
+}
+function weatherIcon(kind) {
+  const node = $('#weather-icon');
+  const name = { clear: 'sun', partly: 'cloud', cloud: 'cloud', rain: 'cloud', snow: 'cloud', storm: 'zap' }[kind] || 'cloud';
+  node.replaceChildren(icon(name));
+}
+export function renderWeather(value) {
+  if (!value) return;
+  $('#weather-temp').textContent = value.temperature != null ? String(value.temperature) + '°' : '--°';
+  $('#weather-text').textContent = value.text || '';
+  $('#weather-city').textContent = value.city || '';
+  $('#weather-minmax').textContent = value.min != null ? value.min + '° … ' + value.max + '°' : '';
+  $('#weather-wind').textContent = value.wind != null ? value.wind + ' км/ч' : '';
+  weatherIcon(value.kind);
+}
 export function applyTheme(prefs) {
   document.body.dataset.theme = prefs.theme;
+  document.body.dataset.motion = prefs.reducedMotion ? 'calm' : prefs.motion;
   document.documentElement.style.setProperty('--accent', prefs.accent);
-  // Accent foreground stays readable even with a dark user-selected color.
   const rgb = [1, 3, 5].map(offset => parseInt(prefs.accent.slice(offset, offset + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
   const luminance = rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
   document.documentElement.style.setProperty('--accent-ink', luminance > .18 ? '#19131f' : '#ffffff');
@@ -84,11 +109,17 @@ export function applyState(next) {
   $('#header-status').textContent = next.platform === 'win32' ? 'Локальный помощник · Windows' : 'Системные функции требуют Windows';
   $('#chat-model').textContent = next.prefs.model || 'Модель не выбрана';
   $('#workspace-path').textContent = next.workspace || 'Рабочая папка не выбрана.';
-  $('#media-message').textContent = next.mediaMessage;
   const media = next.media || {};
-  $('#media-track').textContent = media.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : 'Медиасессия не найдена';
+  const track = media.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : 'Ничего не играет';
+  $('#media-track').textContent = track;
+  $('#media-track-tool').textContent = media.available ? track : 'Медиасессия не найдена';
+  $('#media-message').textContent = media.available ? (media.playing ? 'Играет сейчас' : 'На паузе') : 'Запустите музыку в любом приложении';
+  $('#media-message-tool').textContent = next.mediaMessage;
   $('#media-toggle').disabled = !media.available;
+  $('#media-toggle-tool').disabled = !media.available;
   $('#media-toggle-label').textContent = media.playing ? 'Пауза' : 'Играть';
+  $('#media-toggle-icon').replaceChildren(icon(media.playing ? 'pause' : 'play'));
+  $('#media-state').textContent = media.available ? (media.playing ? 'Играет' : 'Пауза') : '';
   $('#autostart').disabled = !next.capabilities.autostart;
   $('#listen').disabled = !next.capabilities.voice;
   $('#speak-replies').disabled = !next.capabilities.voice;
@@ -98,7 +129,10 @@ export function applyState(next) {
   $('#api-key-status').textContent = next.hasApiKey
     ? 'Ключ сохранён в шифрованном хранилище Windows. Он не показывается и не попадает в файл настроек.'
     : 'Ключ не задан. Вставьте ключ и сохраните настройки, чтобы вызвать облачную модель.';
+  $('#weather-city-input').placeholder = next.prefs.weatherCity;
+  if (next.weather) renderWeather(next.weather);
   renderReminders();
+  timerCard();
   document.dispatchEvent(new CustomEvent('portalus-state', { detail: next }));
 }
 export function tickClock() {
@@ -112,14 +146,27 @@ export function tickClock() {
     const item = state.reminders.find(row => row.id === node.dataset.reminderId);
     if (item) node.textContent = reminderTime(item);
   });
+  timerCard();
+}
+function chime() {
+  // Soft two-tone bell, WebAudio only, no files, 300 ms total.
+  try {
+    const context = new AudioContext();
+    const now = context.currentTime;
+    for (const [frequency, delay] of [[880, 0], [1174.7, .12]]) {
+      const oscillator = context.createOscillator(); const gain = context.createGain();
+      oscillator.type = 'sine'; oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, now + delay);
+      gain.gain.linearRampToValueAtTime(.05, now + delay + .015);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + delay + .3);
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.start(now + delay); oscillator.stop(now + delay + .32);
+    }
+    setTimeout(() => context.close(), 700);
+  } catch { /* System notification remains the primary alert. */ }
 }
 export function notifyReminder(item) {
   toast(item.label + (item.kind === 'alarm' ? ' · Наступило время' : ' · Таймер завершён'), 'alert');
-  try {
-    const context = new AudioContext();
-    const oscillator = context.createOscillator(); const gain = context.createGain();
-    oscillator.frequency.value = 660; gain.gain.value = .035;
-    oscillator.connect(gain); gain.connect(context.destination); oscillator.start();
-    oscillator.stop(context.currentTime + .28); oscillator.onended = () => context.close();
-  } catch { /* Windows notification remains the primary alert. */ }
+  document.dispatchEvent(new CustomEvent('portalus-ring', { detail: item }));
+  if (state?.prefs.reminderSound !== false) chime();
 }

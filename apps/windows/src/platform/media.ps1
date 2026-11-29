@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
-if ($null -eq $data.action -or @('snapshot', 'toggle') -notcontains [string]$data.action) { throw 'Invalid media action.' }
+if ($null -eq $data.action -or @('snapshot', 'toggle', 'next', 'prev') -notcontains [string]$data.action) { throw 'Invalid media action.' }
 
 try {
   Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -10,7 +10,11 @@ try {
   $manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync().GetAwaiter().GetResult()
   $session = $manager.GetCurrentSession()
   if ($null -eq $session) { [Console]::WriteLine('{"available":false}'); exit 0 }
-  if ([string]$data.action -eq 'toggle') { $session.TryTogglePlayPauseAsync().GetAwaiter().GetResult() | Out-Null }
+  switch ([string]$data.action) {
+    'toggle' { $session.TryTogglePlayPauseAsync().GetAwaiter().GetResult() | Out-Null }
+    'next'   { $session.TrySkipNextAsync().GetAwaiter().GetResult() | Out-Null }
+    'prev'   { $session.TrySkipPreviousAsync().GetAwaiter().GetResult() | Out-Null }
+  }
   $properties = $session.TryGetMediaPropertiesAsync().GetAwaiter().GetResult()
   $playback = $session.GetPlaybackInfo()
   $timeline = $session.GetTimelineProperties()

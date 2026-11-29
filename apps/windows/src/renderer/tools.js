@@ -1,5 +1,6 @@
-import { $, api, action, toast } from './ui.js';
-import { icon } from './icons.js';
+import { $, api, action, toast, getState } from './ui.js';
+import { icon, applyIcons } from './icons.js';
+import { qrDataUrl, wifiPayload } from './qr.js';
 
 const value = name => $(`#${name}`).value;
 const click = (name, callback) => $(`#${name}`).addEventListener('click', event => {
@@ -9,6 +10,56 @@ const submit = (name, callback) => $(`#${name}`).addEventListener('submit', even
   event.preventDefault();
   action(callback, event.submitter);
 });
+
+// --- QR transfer -----------------------------------------------------------
+let qrPayload = '';
+function qrKind() { return value('qr-kind'); }
+function renderQr() {
+  const kind = qrKind();
+  $('#qr-wifi-fields').hidden = kind !== 'wifi';
+  $('#qr-extra').hidden = kind === 'wifi';
+  let payload = '';
+  if (kind === 'pair') payload = getState()?.pair?.link || '';
+  else if (kind === 'text') payload = value('qr-text').trim();
+  else payload = wifiPayload(value('qr-wifi-ssid'), value('qr-wifi-pass'));
+  qrPayload = payload;
+  const stage = $('#qr-image'); const status = $('#qr-status');
+  $('#qr-open').hidden = true;
+  if (!payload) {
+    stage.hidden = true; stage.removeAttribute('src');
+    status.textContent = kind === 'pair' ? 'Связка недоступна: ПК вне сети. Подключитесь к сети и откройте остров заново.'
+      : kind === 'wifi' ? 'Введите имя сети и пароль.'
+      : 'Введите текст или ссылку.';
+    return;
+  }
+  try {
+    stage.src = qrDataUrl(payload, { dark: '#111114', light: '#ffffff' });
+    stage.hidden = false;
+    const pair = getState()?.pair;
+    status.textContent = kind === 'pair' && pair ? `Связка: устройство «${pair.device}», адрес ${pair.host}. Отсканируйте камерой телефона.`
+      : 'Отсканируйте камерой телефона.';
+    const isLink = /^https:\/\//i.test(payload);
+    $('#qr-open').hidden = !isLink;
+  } catch (error) {
+    stage.hidden = true; status.textContent = error.message;
+  }
+}
+function setupQr() {
+  $('#qr-kind').addEventListener('change', renderQr);
+  $('#qr-text').addEventListener('input', renderQr);
+  $('#qr-wifi-ssid').addEventListener('input', renderQr);
+  $('#qr-wifi-pass').addEventListener('input', renderQr);
+  $('#qr-copy').addEventListener('click', () => action(async () => {
+    if (!qrPayload) throw new Error('Пока нечего копировать.');
+    await navigator.clipboard.writeText(qrPayload);
+    toast('Содержимое скопировано');
+  }, $('#qr-copy')));
+  $('#qr-open').addEventListener('click', () => action(async () => {
+    if (!/^https:\/\//i.test(qrPayload)) throw new Error('Открывать можно только HTTPS-ссылки.');
+    await api('browser.open', { url: qrPayload });
+  }, $('#qr-open')));
+  renderQr();
+}
 
 export function setupTools() {
   submit('timer-form', async () => {
@@ -34,7 +85,7 @@ export function setupTools() {
   function renderProcesses() {
     const query = value('process-filter').trim().toLowerCase();
     const list = processes.filter(p => `${p.name} ${p.pid}`.toLowerCase().includes(query));
-    $('#process-status').textContent = `Найдено: ${list.length}`;
+    $('#process-status').textContent = `Найдено: ${list.length}. Защищённые процессы нельзя завершить.`;
     $('#process-rows').replaceChildren(...list.map(p => {
       const row = document.createElement('tr');
       row.insertCell().textContent = `${p.name} · ${p.pid}`;
@@ -52,6 +103,7 @@ export function setupTools() {
       } else row.insertCell();
       return row;
     }));
+    applyIcons($('#process-rows'));
   }
   async function refreshProcesses() { processes = await api('processes.list'); renderProcesses(); }
   click('refresh-processes', refreshProcesses);
@@ -63,7 +115,6 @@ export function setupTools() {
 
   async function refreshDevices() {
     const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind !== 'videoinput');
-    $('#device-status').textContent = devices.length ? `Аудиоустройств: ${devices.length}` : 'Аудиоустройства не найдены.';
     $('#device-list').replaceChildren(...devices.map(device => {
       const row = document.createElement('div');
       row.className = 'device-row';
@@ -72,7 +123,7 @@ export function setupTools() {
     }));
   }
   click('refresh-devices', refreshDevices);
-  click('media-toggle', async () => { await api('media.toggle'); toast('Состояние медиасессии обновлено'); });
+  click('media-toggle-tool', async () => { await api('media.toggle'); toast('Состояние медиасессии обновлено'); });
   click('grant-mic', async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     try { await refreshDevices(); } finally { stream.getTracks().forEach(track => track.stop()); }
@@ -98,4 +149,5 @@ export function setupTools() {
     image.src = result.dataUrl;
     $('#image-result').replaceChildren(image);
   });
+  setupQr();
 }

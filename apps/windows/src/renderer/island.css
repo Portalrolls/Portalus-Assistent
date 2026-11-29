@@ -2,13 +2,11 @@
    Every effect is a state signal, not decoration. */
 
 /* Compact states */
-.compact-status { color: var(--ink); font-variant-numeric: tabular-nums; }
+.compact-status { color: var(--ink); font-variant-numeric: tabular-nums; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compact-status svg { width: 15px; height: 15px; color: var(--muted); }
 .compact[data-state="timer"] .compact-status,
 .compact[data-state="music"] .compact-status { color: var(--accent); }
-.compact[data-state="music"] .compact-status { font-size: 12px; }
 .compact[data-state="assistant"] .compact-status { color: var(--ink); font-size: 12px; }
-.compact-status { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compact-status:not([hidden]) + .compact-chevron { margin-left: 0; }
 
 /* Three-bar signal: playing media or a running timer */
@@ -33,25 +31,19 @@
 .music-wave i:nth-child(4n) { animation-delay: 340ms; }
 .music-wave i:nth-child(5n) { height: 7px; }
 .music-wave i:nth-child(7n) { height: 5px; }
-.island { position: relative; }
 .island:has(.music-wave:not([hidden])) { height: 66px; }
 .island.expanded:has(.music-wave:not([hidden])) { height: auto; }
 .island.expanded .music-wave { display: none; }
 @keyframes portalus-music-wave { from { transform: scaleY(.45); opacity: .42; } to { transform: scaleY(1.3); opacity: .9; } }
 
-/* Glass stays opt-in and restrained: blur plus a hairline, no tinted edges */
-body.glass .island {
-  background: rgba(20, 20, 24, .66);
-  border-color: rgba(255, 255, 255, .22);
-  backdrop-filter: blur(26px) saturate(135%);
-  -webkit-backdrop-filter: blur(26px) saturate(135%);
-}
-body[data-theme="white"].glass .island { background: rgba(250, 250, 252, .7); border-color: rgba(34, 34, 43, .12); }
-body.glass .panel { background: rgba(20, 20, 24, .2); }
-body[data-theme="white"].glass .panel { background: rgba(255, 255, 255, .3); }
+/* Ring: incoming-call feel on top of the pulse from styles.css */
+.compact[data-ring] .brand-mark { animation: ring-spin 900ms var(--ease-soft) infinite; }
+@keyframes ring-spin { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(10deg) scale(1.08); } }
 
-/* Legacy overrides: the outer surface stays opaque even when an old
-   material preference is saved in settings.json */
+/* Theme-tinted glass keeps the liquid look per theme; base glass lives in styles.css */
+body[data-theme="white"].glass .island { border-color: rgba(34, 34, 43, .12); }
+body.glass .panel { background: transparent; }
+
 body.neumorphism .island { box-shadow: var(--shadow); }
 
 @media (prefers-reduced-motion: reduce) {

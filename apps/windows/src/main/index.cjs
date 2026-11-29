@@ -11,6 +11,9 @@ const { LocalAI } = require('./ai.cjs');
 const credentials = require('./credentials.cjs');
 const { Workspace } = require('./workspace.cjs');
 const { recordApp, recordUrl, addFavorite, addAlias, rememberProfile, rememberNote, clearProfileMemory } = require('../shared/memory.cjs');
+const weatherService = require('./weather.cjs');
+const hotbarWin = require('./hotbar.cjs');
+const os = require('node:os');
 
 const ENTRY = path.join(__dirname, '..', 'renderer', 'index.html');
 const ENTRY_URL = pathToFileURL(ENTRY).href;
@@ -46,15 +49,28 @@ function snapshot() {
   const mediaMessage = media.available
     ? `${media.playing ? 'Играет' : 'Пауза'}: ${[media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows'}`
     : 'Активная медиасессия Windows не найдена.';
+  const lanHost = lanAddress();
   return {
     expanded, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
     lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(),
+    pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
+    weather: weatherService.cached(),
     capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
     mediaMessage, media
   };
 }
-function emitState() { if (window && !window.isDestroyed()) window.webContents.send('portalus:state', snapshot()); }
+// First non-internal IPv4 address; null when the machine is offline.
+function lanAddress() {
+  for (const list of Object.values(os.networkInterfaces())) for (const address of list || []) {
+    if (address.family === 'IPv4' && !address.internal) return address.address;
+  }
+  return null;
+}
+function emitState() {
+  if (window && !window.isDestroyed()) window.webContents.send('portalus:state', snapshot());
+  if (hotbarWin.isHotbarActive()) hotbarWin.sendState(snapshot());
+}
 function normalizeMedia(value) {
   if (!value || value.available !== true) return { ...media, available: false, playing: false, title: '', artist: '', album: '', positionSeconds: 0, durationSeconds: 0, source: '' };
   return {
@@ -124,9 +140,11 @@ async function savePrefs(next) {
   await fs.rename(target + '.tmp', target);
   const changedBackend = ['provider', 'ollamaEndpoint', 'apiEndpoint', 'model'].some(key => next[key] !== prefs[key]);
   const changedShortcut = next.shortcut !== prefs.shortcut;
+  const changedHotbar = next.hotbar !== prefs.hotbar;
   prefs = next;
   if (changedBackend) ai.clear();
   if (changedShortcut) setupShortcut();
+  if (changedHotbar) hotbarWin.syncHotbar(prefs.hotbar);
   emitState(); return snapshot();
 }
 async function confirmation(title, message, detail, confirmText = 'Подтвердить') {
@@ -191,6 +209,8 @@ async function dispatch(action, data) {
     case 'reminders.cancel': reminders.cancel(data.id); emitState(); return null;
     case 'media.snapshot': return refreshMedia(false);
     case 'media.toggle': { await windows.mediaToggle(); return refreshMedia(true); }
+    case 'media.next': { await windows.mediaNext(); return refreshMedia(true); }
+    case 'media.prev': { await windows.mediaPrev(); return refreshMedia(true); }
     case 'ollama.models': return ai.models();
     case 'api.key.set': {
       await credentials.set(app.getPath('userData'), data.key);
@@ -313,6 +333,13 @@ async function dispatch(action, data) {
       if (!await confirmation('Внешняя ссылка', 'Открыть ссылку в браузере?', data.url, 'Открыть')) return { cancelled: true };
       await shell.openExternal(data.url); await saveMemory(recordUrl(prefs.memory, data.url)); return { ok: true };
     }
+    case 'weather.fetch': {
+      if (data.city !== undefined && data.city.trim() && data.city.trim() !== prefs.weatherCity) {
+        await savePrefs(validatePrefs({ ...prefs, weatherCity: data.city.trim() }));
+      }
+      return weatherService.weather(data.city !== undefined ? data.city : prefs.weatherCity);
+    }
+    case 'pair.info': return snapshot().pair;
     default: throw new Error('Операция не разрешена.');
   }
 }
@@ -331,7 +358,9 @@ function setupSecurity() {
   ownSession.on('will-download', event => event.preventDefault());
   ipcMain.handle('portalus:request', async (event, request) => {
     try {
-      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== ENTRY_URL) throw new Error('Источник IPC не разрешён.');
+      const sender = event.sender;
+      const trusted = (sender === window?.webContents && event.senderFrame?.url === ENTRY_URL) || hotbarWin.trusted(sender, event.senderFrame);
+      if (!trusted) throw new Error('Источник IPC не разрешён.');
       const { action, data } = validateRequest(request);
       return { ok: true, value: await dispatch(action, data) };
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : 'Операция не выполнена.' }; }
@@ -377,6 +406,7 @@ else {
   app.on('second-instance', () => showIsland(true));
   app.whenReady().then(async () => {
     await loadPrefs(); setupSecurity(); createWindow(); createTray(); setupShortcut();
+    hotbarWin.syncHotbar(prefs.hotbar);
     screen.on('display-metrics-changed', () => positionWindow(expanded, false));
     screen.on('display-removed', () => positionWindow(expanded));
     reminderInterval = setInterval(() => { const due = reminders.tick(); if (due.length) emitState(); }, 500);
@@ -385,5 +415,5 @@ else {
     app.on('activate', () => showIsland(true));
   }).catch(error => { dialog.showErrorBox('Portalus', 'Не удалось запустить приложение: ' + error.message); app.quit(); });
   app.on('window-all-closed', () => { /* Tray owns the application lifetime. */ });
-  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearInterval(mediaInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
+  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearInterval(mediaInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); hotbarWin.disposeHotbar(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
 }

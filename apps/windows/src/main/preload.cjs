@@ -1,6 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const actions = new Set(['state', 'toggle', 'hide', 'settings.save', 'apps.launch', 'processes.list', 'processes.terminate', 'timers.add', 'alarms.add', 'reminders.cancel', 'media.snapshot', 'media.toggle', 'ollama.models', 'chat.send', 'chat.clear', 'voice.speak', 'voice.listen', 'screen.capture', 'browser.open', 'browser.read', 'image.generate', 'workspace.choose', 'file.create', 'site.create', 'external.open', 'api.key.set', 'api.key.clear']);
+const actions = new Set(['state', 'toggle', 'hide', 'settings.save', 'apps.launch', 'folder.open', 'processes.list', 'processes.terminate', 'timers.add', 'alarms.add', 'reminders.cancel', 'media.snapshot', 'media.toggle', 'media.next', 'media.prev', 'ollama.models', 'chat.send', 'chat.clear', 'voice.speak', 'voice.listen', 'screen.capture', 'browser.open', 'browser.read', 'image.generate', 'workspace.choose', 'file.create', 'site.create', 'external.open', 'api.key.set', 'api.key.clear', 'weather.fetch', 'pair.info']);
 contextBridge.exposeInMainWorld('portalus', Object.freeze({
   request: async (action, data = {}) => {
     if (!actions.has(action)) throw new Error('Операция не разрешена.');
