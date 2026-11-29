@@ -168,6 +168,9 @@ class PortalusOverlayService : Service() {
       }
       island = view
       parameters = params
+      val saved = PortalusRuntime.overlayPosition(this)
+      preferredX = saved.first
+      preferredY = saved.second
       computeGeometry(view, params)
       view.setOnApplyWindowInsetsListener { _, insets ->
         if (Build.VERSION.SDK_INT < 30) {
@@ -241,6 +244,7 @@ class PortalusOverlayService : Service() {
       computeGeometry(view, params)
       preferredX = params.x + params.width / 2
       preferredY = params.y
+      PortalusRuntime.setOverlayPosition(this, preferredX!!, preferredY!!)
       windows.updateViewLayout(view, params)
     }.isFailure) stopIsland()
   }
@@ -278,8 +282,6 @@ class PortalusOverlayService : Service() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     legacySafe = Rect()
-    preferredX = null
-    preferredY = null
     runCatching { island?.applyAppearance(); updateGeometry() }.onFailure { stopIsland() }
   }
 

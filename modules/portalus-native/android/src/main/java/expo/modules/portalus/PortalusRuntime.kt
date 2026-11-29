@@ -32,6 +32,17 @@ internal object PortalusRuntime {
   fun setOverlayOptedIn(context: Context, enabled: Boolean): Boolean =
     runCatching { prefs(context).edit().putBoolean("overlay_enabled", enabled).commit() }.getOrDefault(false)
 
+  fun overlayPosition(context: Context): Pair<Int?, Int?> =
+    prefs(context).let { preferences ->
+      val x = if (preferences.contains("overlay_x")) preferences.getInt("overlay_x", 0) else null
+      val y = if (preferences.contains("overlay_y")) preferences.getInt("overlay_y", 0) else null
+      x to y
+    }
+
+  fun setOverlayPosition(context: Context, x: Int, y: Int): Boolean =
+    runCatching { prefs(context).edit().putInt("overlay_x", x).putInt("overlay_y", y).apply(); true }
+      .getOrDefault(false)
+
   fun hasOverlay(context: Context): Boolean = Build.VERSION.SDK_INT >= 26 &&
     runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 
