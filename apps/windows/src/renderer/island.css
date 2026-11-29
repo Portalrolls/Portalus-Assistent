@@ -1,72 +1,31 @@
-/* The outer surface stays opaque even when a legacy material preference is saved. */
-body .island,
-body.glass .island,
-body[data-theme="lavender"].glass .island,
-body.neumorphism .island {
-  background: var(--surface);
-  backdrop-filter: none;
-  box-shadow: 0 4px 10px #0003;
-}
-body[data-theme="black"] { --surface: #131416; --raised: #1e2023; --line: #ffffff20; --muted: #aeb1b6; }
-body[data-theme="white"] { --surface: #fafafa; --raised: #fff; --line: #2223; }
-.island { width: min(232px, calc(100vw - 40px)); height: 48px; }
-.compact { height: 46px; min-height: 46px; padding-inline: 15px; gap: 10px; }
-.compact .brand-mark svg { width: 22px; height: 22px; }
-.compact time { font-size: 16px; }
-.compact-status { margin-left: auto; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Island states and micro-animation for the compact pill and expanded panel.
+   Every effect is a state signal, not decoration. */
+
+/* Compact states */
+.compact-status { color: var(--ink); font-variant-numeric: tabular-nums; }
 .compact-status svg { width: 15px; height: 15px; color: var(--muted); }
+.compact[data-state="timer"] .compact-status,
+.compact[data-state="music"] .compact-status { color: var(--accent); }
+.compact[data-state="music"] .compact-status { font-size: 12px; }
+.compact[data-state="assistant"] .compact-status { color: var(--ink); font-size: 12px; }
+.compact-status { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compact-status:not([hidden]) + .compact-chevron { margin-left: 0; }
-.compact[data-state="timer"] .compact-status, .compact[data-state="music"] .compact-status { color: var(--accent); }
+
+/* Three-bar signal: playing media or a running timer */
 .status-wave { display: inline-flex; align-items: center; gap: 2px; height: 16px; margin-left: 2px; }
-.status-wave i { display: block; width: 2px; height: 6px; border-radius: 2px; background: currentColor; animation: portalus-wave 900ms ease-in-out infinite alternate; }
+.status-wave i { display: block; width: 2px; height: 6px; border-radius: 2px; background: currentColor; transform-origin: center; animation: portalus-wave 900ms ease-in-out infinite alternate; }
 .status-wave i:nth-child(2) { height: 11px; animation-delay: 140ms; }
 .status-wave i:nth-child(3) { height: 8px; animation-delay: 280ms; }
 .compact:not([data-state="timer"]):not([data-state="music"]) .status-wave { display: none; }
-.compact[data-state="timer"] .compact-dot, .compact[data-state="music"] .compact-dot { animation: portalus-breathe 1.8s ease-in-out infinite; }
-.panel:not([hidden]) { animation: portalus-panel-in 170ms cubic-bezier(.2,.8,.2,1) both; transform-origin: top center; }
-.status-dot.connected { box-shadow: none; }
-.panel { animation-duration: 170ms; animation-delay: 20ms; }
-.panel-header { min-height: 60px; }
-.brand small { display: none; }
-.home-hero { margin-bottom: 16px; }
-.hero-clock { font-size: clamp(42px, 11vw, 64px); }
-.round-action { border-radius: 14px; }
-.quick-actions { gap: 0; border-block: 1px solid var(--line); }
-.quick-actions button { min-width: 0; min-height: 62px; border: 0; border-radius: 0; background: none; font-size: 12px; gap: 5px; }
-.quick-actions button + button { border-left: 1px solid var(--line); }
-.quick-actions button:hover { background: var(--hover); }
-.quick-actions button svg { width: 20px; height: 20px; }
-.compact:focus-visible, .quick-actions button:focus-visible { outline-offset: -3px; }
 @keyframes portalus-wave { from { transform: scaleY(.55); opacity: .55; } to { transform: scaleY(1.15); opacity: 1; } }
-@keyframes portalus-breathe { 0%, 100% { transform: scale(.85); opacity: .7; } 50% { transform: scale(1.15); opacity: 1; } }
-@keyframes portalus-panel-in { from { opacity: 0; transform: translateY(-5px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .status-wave i, .compact[data-state="timer"] .compact-dot, .compact[data-state="music"] .compact-dot { animation: none; } }
-@media (max-width: 450px) { .quick-actions { grid-template-columns: repeat(2, 1fr); } }
 
-/* Keep the compact island editorial rather than pill-heavy. */
-.island { width: min(320px, calc(100vw - 32px)); border-radius: 20px; box-shadow: var(--shadow); }
-.island.expanded { width: min(720px, calc(100vw - 32px)); border-radius: 18px; }
-.compact { height: 50px; min-height: 50px; padding-inline: 17px; border-radius: 20px; gap: 12px; }
-.compact-status { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compact[data-state="assistant"] .compact-status { color: var(--ink); font-size: 12px; }
-.nav-button.selected { background: transparent; box-shadow: inset 0 -2px var(--accent); }
-.quick-actions button { border-radius: 0; background: transparent; }
-.quick-actions button:hover { background: var(--hover); }
-
-/* Deliberate glass: the desktop remains visible through the surface. The two edge tints
-   are intentionally restrained; they describe refraction instead of becoming neon. */
-body.glass .island {
-  background: rgba(24, 26, 30, .62);
-  border-color: rgba(255, 255, 255, .25);
-  backdrop-filter: blur(26px) saturate(135%) contrast(108%);
-  -webkit-backdrop-filter: blur(26px) saturate(135%) contrast(108%);
-  box-shadow: 0 16px 42px rgba(0, 0, 0, .34), inset 0 0 0 1px rgba(255,255,255,.08), inset 1px 0 rgba(255,92,126,.24), inset -1px 0 rgba(86,211,255,.22);
+/* Full-width equalizer under the compact pill while music plays */
+.music-wave {
+  position: absolute; z-index: 0;
+  top: 52px; left: 24px; right: 24px; height: 9px;
+  display: flex; align-items: flex-start; justify-content: center; gap: 2px;
+  pointer-events: none; opacity: .7;
 }
-body[data-theme="white"].glass .island { background: rgba(248, 249, 252, .66); box-shadow: 0 16px 42px rgba(29,32,44,.16), inset 0 0 0 1px rgba(255,255,255,.7), inset 1px 0 rgba(255,92,126,.18), inset -1px 0 rgba(86,170,255,.17); }
-body.glass .panel { background: rgba(24, 26, 30, .22); }
-body[data-theme="white"].glass .panel { background: rgba(255, 255, 255, .28); }
-
-.music-wave { position: absolute; z-index: 0; top: 53px; left: 25px; right: 25px; height: 9px; display: flex; align-items: flex-start; justify-content: center; gap: 2px; pointer-events: none; opacity: .72; }
 .music-wave[hidden] { display: none; }
 .music-wave i { width: 2px; height: 4px; border-radius: 2px; background: var(--accent); transform-origin: top; animation: portalus-music-wave 760ms ease-in-out infinite alternate; }
 .music-wave i:nth-child(2n) { animation-delay: 100ms; }
@@ -74,8 +33,27 @@ body[data-theme="white"].glass .panel { background: rgba(255, 255, 255, .28); }
 .music-wave i:nth-child(4n) { animation-delay: 340ms; }
 .music-wave i:nth-child(5n) { height: 7px; }
 .music-wave i:nth-child(7n) { height: 5px; }
-.island:has(.music-wave:not([hidden])) { height: 64px; }
+.island { position: relative; }
+.island:has(.music-wave:not([hidden])) { height: 66px; }
 .island.expanded:has(.music-wave:not([hidden])) { height: auto; }
 .island.expanded .music-wave { display: none; }
 @keyframes portalus-music-wave { from { transform: scaleY(.45); opacity: .42; } to { transform: scaleY(1.3); opacity: .9; } }
-@media (prefers-reduced-motion: reduce) { .music-wave i { animation: none; } }
+
+/* Glass stays opt-in and restrained: blur plus a hairline, no tinted edges */
+body.glass .island {
+  background: rgba(20, 20, 24, .66);
+  border-color: rgba(255, 255, 255, .22);
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+}
+body[data-theme="white"].glass .island { background: rgba(250, 250, 252, .7); border-color: rgba(34, 34, 43, .12); }
+body.glass .panel { background: rgba(20, 20, 24, .2); }
+body[data-theme="white"].glass .panel { background: rgba(255, 255, 255, .3); }
+
+/* Legacy overrides: the outer surface stays opaque even when an old
+   material preference is saved in settings.json */
+body.neumorphism .island { box-shadow: var(--shadow); }
+
+@media (prefers-reduced-motion: reduce) {
+  .status-wave i, .music-wave i { animation: none; }
+}
