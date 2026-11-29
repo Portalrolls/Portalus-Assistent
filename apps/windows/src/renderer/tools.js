@@ -72,6 +72,7 @@ export function setupTools() {
     }));
   }
   click('refresh-devices', refreshDevices);
+  click('media-toggle', async () => { await api('media.toggle'); toast('Состояние медиасессии обновлено'); });
   click('grant-mic', async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     try { await refreshDevices(); } finally { stream.getTracks().forEach(track => track.stop()); }

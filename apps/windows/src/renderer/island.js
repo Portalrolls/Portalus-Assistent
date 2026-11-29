@@ -4,6 +4,8 @@ import { icon } from './icons.js';
 let timerLabel;
 let voice;
 let activeTimer;
+let latestMedia = null;
+let compactNode;
 
 export function setupIsland() {
   const link = document.createElement('link');
@@ -12,6 +14,7 @@ export function setupIsland() {
   document.head.append(link);
 
   const compact = $('#compact');
+  compactNode = compact;
   compact.setAttribute('aria-controls', 'panel');
   compact.setAttribute('aria-expanded', 'false');
   const context = compact.querySelector('.compact-status');
@@ -24,7 +27,7 @@ export function setupIsland() {
   context.replaceChildren($('#compact-dot'), timerIcon, timerLabel, wave);
   context.hidden = true;
   compact.querySelector('.compact-divider').hidden = true;
-  compact.addEventListener('click', () => { if (activeTimer) selectTool('timers'); });
+  compact.addEventListener('click', () => { if (latestMedia?.available) selectTool('media'); else if (activeTimer) selectTool('timers'); });
 
   function button(label, glyph, callback) {
     const node = document.createElement('button');
@@ -51,13 +54,14 @@ export function setupIsland() {
   $('#open-sound-settings').title = 'Открыть параметры Windows';
 
   document.addEventListener('portalus-state', event => {
-    const { expanded, reminders, capabilities } = event.detail;
+    const { expanded, reminders, capabilities, media } = event.detail;
     const changed = compact.getAttribute('aria-expanded') !== String(expanded);
     compact.setAttribute('aria-expanded', String(expanded));
     if (changed && document.hasFocus()) (expanded ? $('#collapse') : compact).focus({ preventScroll: true });
     voice.disabled = !capabilities.voice;
     activeTimer = reminders.reduce((soonest, row) => row.kind === 'timer' && (!soonest || row.dueAt < soonest.dueAt) ? row : soonest, null);
-    refreshCompact();
+    latestMedia = media || null;
+    refreshCompact(latestMedia);
   });
 }
 
@@ -66,10 +70,12 @@ function focusTool(tool, selector) {
   $(selector).focus();
 }
 
-export function refreshCompact() {
+export function refreshCompact(media = latestMedia) {
   const seconds = activeTimer ? Math.max(0, Math.ceil((activeTimer.dueAt - Date.now()) / 1000)) : 0;
-  $('.compact-status').hidden = !seconds;
-  const text = seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
+  const playingTitle = media?.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : '';
+  const hasMedia = Boolean(playingTitle);
+  $('.compact-status').hidden = !seconds && !hasMedia;
+  const text = hasMedia ? playingTitle : seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
   if (timerLabel.textContent !== text) timerLabel.textContent = text;
-  compact.dataset.state = seconds ? 'timer' : 'idle';
+  compactNode?.setAttribute('data-state', hasMedia ? 'music' : seconds ? 'timer' : 'idle');
 }

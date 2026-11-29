@@ -26,8 +26,11 @@ let processBusy = false;
 let voiceBusy = false;
 let fileBusy = false;
 let screenBusy = false;
+let mediaBusy = false;
 let browserWindow = null;
 let lastReminder = null;
+let mediaInterval = null;
+let media = { available: false, title: '', artist: '', album: '', playing: false, positionSeconds: 0, durationSeconds: 0, source: '' };
 const windows = new WindowsAdapter();
 const ai = new LocalAI(() => prefs);
 const workspace = new Workspace();
@@ -39,15 +42,38 @@ const reminders = new Reminders(item => {
   else { positionWindow(true); expanded = true; window?.showInactive(); emitState(); }
 });
 function snapshot() {
+  const mediaMessage = media.available
+    ? `${media.playing ? 'Играет' : 'Пауза'}: ${[media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows'}`
+    : 'Активная медиасессия Windows не найдена.';
   return {
     expanded, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
     lastReminder, chatBusy: ai.chatBusy,
-    capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: false },
-    mediaMessage: 'GSMTC-мост в этой версии не установлен. Метаданные и управление чужими плеерами недоступны.'
+    capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
+    mediaMessage, media
   };
 }
 function emitState() { if (window && !window.isDestroyed()) window.webContents.send('portalus:state', snapshot()); }
+function normalizeMedia(value) {
+  if (!value || value.available !== true) return { ...media, available: false, playing: false, title: '', artist: '', album: '', positionSeconds: 0, durationSeconds: 0, source: '' };
+  return {
+    available: true, playing: value.playing === true,
+    title: typeof value.title === 'string' ? value.title.slice(0, 200) : '',
+    artist: typeof value.artist === 'string' ? value.artist.slice(0, 200) : '',
+    album: typeof value.album === 'string' ? value.album.slice(0, 200) : '',
+    positionSeconds: Number.isFinite(value.positionSeconds) ? Math.max(0, value.positionSeconds) : 0,
+    durationSeconds: Number.isFinite(value.durationSeconds) ? Math.max(0, value.durationSeconds) : 0,
+    source: typeof value.source === 'string' ? value.source.slice(0, 200) : ''
+  };
+}
+async function refreshMedia(notify = true) {
+  if (process.platform !== 'win32' || mediaBusy) return media;
+  mediaBusy = true;
+  try { media = normalizeMedia(await windows.mediaSnapshot()); }
+  catch { media = normalizeMedia(null); }
+  finally { mediaBusy = false; if (notify) emitState(); }
+  return media;
+}
 function positionWindow(isExpanded, reposition = true) {
   if (!window || window.isDestroyed()) return;
   const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
@@ -161,6 +187,8 @@ async function dispatch(action, data) {
     case 'timers.add': { const item = reminders.addTimer(data.seconds, data.label); emitState(); return item; }
     case 'alarms.add': { const item = reminders.addAlarm(data.time, data.label); emitState(); return item; }
     case 'reminders.cancel': reminders.cancel(data.id); emitState(); return null;
+    case 'media.snapshot': return refreshMedia(false);
+    case 'media.toggle': { await windows.mediaToggle(); return refreshMedia(true); }
     case 'ollama.models': return ai.models();
     case 'chat.clear': ai.clear(); return null;
     case 'chat.send': {
@@ -342,8 +370,10 @@ else {
     screen.on('display-metrics-changed', () => positionWindow(expanded, false));
     screen.on('display-removed', () => positionWindow(expanded));
     reminderInterval = setInterval(() => { const due = reminders.tick(); if (due.length) emitState(); }, 500);
+    mediaInterval = setInterval(() => { refreshMedia(true).catch(() => {}); }, 2000);
+    refreshMedia(false).catch(() => {});
     app.on('activate', () => showIsland(true));
   }).catch(error => { dialog.showErrorBox('Portalus', 'Не удалось запустить приложение: ' + error.message); app.quit(); });
   app.on('window-all-closed', () => { /* Tray owns the application lifetime. */ });
-  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
+  app.on('before-quit', () => { quitting = true; clearInterval(reminderInterval); clearInterval(mediaInterval); clearTimeout(resizeTimer); windows.dispose(); globalShortcut.unregisterAll(); ai.clear(); if (browserWindow && !browserWindow.isDestroyed()) browserWindow.destroy(); });
 }

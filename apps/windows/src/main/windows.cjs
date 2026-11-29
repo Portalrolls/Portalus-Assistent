@@ -6,7 +6,7 @@ const { ChordDetector } = require('../shared/chord.cjs');
 const { APP_IDS } = require('../shared/security.cjs');
 const SYSTEM_NAMES = new Set(['system', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass', 'winlogon', 'svchost', 'dwm', 'memory compression', 'secure system']);
 const FOLDER_NAMES = Object.freeze({ downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', music: 'Music' });
-const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord']);
+const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord', 'media']);
 function systemPaths(root = process.env.SystemRoot || 'C:\\Windows') {
   return {
     powershell: path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
@@ -49,6 +49,8 @@ class WindowsAdapter {
     })).sort((a, b) => (b.memoryMB || 0) - (a.memoryMB || 0));
   }
   terminate(pid, started) { return this.run('terminate', [pid, started]); }
+  mediaSnapshot() { return this.run('media', [], { action: 'snapshot' }, 12000); }
+  mediaToggle() { return this.run('media', [], { action: 'toggle' }, 12000); }
   launch(id, shell) {
     this.requireWindows();
     if (!APP_IDS.includes(id)) throw new Error('Неизвестное приложение.');

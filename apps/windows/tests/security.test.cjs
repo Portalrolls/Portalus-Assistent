@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChordDetector } = require('../src/shared/chord.cjs');
 const { endpoint, validateRequest } = require('../src/shared/security.cjs');
+const { scriptArgs } = require('../src/main/windows.cjs');
 
 test('F8+G triggers only on overlapping fresh hold and release', () => {
   const chord = new ChordDetector({ debounceMs: 180 });
@@ -33,4 +34,12 @@ test('visible browser accepts only safe HTTPS pages', () => {
   assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'http://example.com' } }));
   assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'https://user:pass@example.com' } }));
   assert.throws(() => validateRequest({ action: 'browser.open', data: { url: 'https://example.com/#private' } }));
+});
+
+test('media bridge exposes only fixed snapshot and toggle operations', () => {
+  assert.deepEqual(validateRequest({ action: 'media.snapshot', data: {} }), { action: 'media.snapshot', data: {} });
+  assert.deepEqual(validateRequest({ action: 'media.toggle', data: {} }), { action: 'media.toggle', data: {} });
+  assert.throws(() => validateRequest({ action: 'media.toggle', data: { command: 'powershell' } }));
+  assert.match(scriptArgs('media').join(' '), /media\.ps1/);
+  assert.throws(() => scriptArgs('media', ['toggle']));
 });

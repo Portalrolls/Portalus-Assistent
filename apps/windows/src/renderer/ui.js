@@ -85,6 +85,10 @@ export function applyState(next) {
   $('#chat-model').textContent = next.prefs.model || 'Модель не выбрана';
   $('#workspace-path').textContent = next.workspace || 'Рабочая папка не выбрана.';
   $('#media-message').textContent = next.mediaMessage;
+  const media = next.media || {};
+  $('#media-track').textContent = media.available ? [media.title, media.artist].filter(Boolean).join(' · ') || 'Медиасессия Windows' : 'Медиасессия не найдена';
+  $('#media-toggle').disabled = !media.available;
+  $('#media-toggle-label').textContent = media.playing ? 'Пауза' : 'Играть';
   $('#autostart').disabled = !next.capabilities.autostart;
   $('#listen').disabled = !next.capabilities.voice;
   $('#speak-replies').disabled = !next.capabilities.voice;
