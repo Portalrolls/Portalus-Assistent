@@ -36,7 +36,7 @@ export function selectTool(tool) {
 export function setConnection(connected, detail) {
   $('#connection-dot').classList.toggle('connected', connected);
   $('#compact-dot').classList.toggle('connected', connected);
-  $('#connection-title').textContent = connected ? 'Ollama доступна' : 'Ollama не подключена';
+  $('#connection-title').textContent = connected ? 'Сервер модели доступен' : 'Модель не подключена';
   $('#connection-detail').textContent = detail;
 }
 function reminderTime(item) {
@@ -93,6 +93,11 @@ export function applyState(next) {
   $('#listen').disabled = !next.capabilities.voice;
   $('#speak-replies').disabled = !next.capabilities.voice;
   $('#autostart-hint').textContent = next.capabilities.autostart ? 'Windows или администратор могут отключить автозапуск в настройках системы.' : 'Автозапуск доступен только после установки Windows-сборки.';
+  $('#provider-ollama').hidden = next.prefs.provider !== 'ollama';
+  $('#provider-api').hidden = next.prefs.provider !== 'openai';
+  $('#api-key-status').textContent = next.hasApiKey
+    ? 'Ключ сохранён в шифрованном хранилище Windows. Он не показывается и не попадает в файл настроек.'
+    : 'Ключ не задан. Вставьте ключ и сохраните настройки, чтобы вызвать облачную модель.';
   renderReminders();
   document.dispatchEvent(new CustomEvent('portalus-state', { detail: next }));
 }

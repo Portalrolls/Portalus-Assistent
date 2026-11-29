@@ -128,7 +128,7 @@ export function setupChat() {
     } finally { $('#chat-input').placeholder = 'Напишите сообщение…'; }
   }, $('#listen')));
   document.addEventListener('portalus-state', event => {
-    const backend = event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.model;
+    const backend = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;
     if (lastBackend && lastBackend !== backend) resetMessages();
     lastBackend = backend;
     setChatModels([...($('#model') ? [...$('#model').options].map(option => option.value).filter(Boolean) : [])], event.detail.prefs.model);

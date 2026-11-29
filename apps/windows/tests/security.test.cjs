@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChordDetector } = require('../src/shared/chord.cjs');
-const { endpoint, validateRequest } = require('../src/shared/security.cjs');
+const { endpoint, apiEndpoint, validateRequest, prefs } = require('../src/shared/security.cjs');
 const { scriptArgs } = require('../src/main/windows.cjs');
 
 test('F8+G triggers only on overlapping fresh hold and release', () => {
@@ -21,6 +21,25 @@ test('endpoint accepts private HTTP and rejects public HTTP or credentials', () 
   assert.throws(() => endpoint('http://public.example/'));
   assert.throws(() => endpoint('https://user:pass@example.com/'));
   assert.throws(() => endpoint('https://example.com/api'));
+});
+
+test('api endpoint accepts HTTPS bases with bounded paths only', () => {
+  assert.equal(apiEndpoint('https://open.bigmodel.cn/api/paas/v4/'), 'https://open.bigmodel.cn/api/paas/v4');
+  assert.equal(apiEndpoint('https://openrouter.ai/api/v1'), 'https://openrouter.ai/api/v1');
+  assert.throws(() => apiEndpoint('http://open.bigmodel.cn/api/paas/v4'));
+  assert.throws(() => apiEndpoint('https://user:pass@open.bigmodel.cn/api/v1'));
+  assert.throws(() => apiEndpoint('https://open.bigmodel.cn/api/v4?key=x'));
+  assert.throws(() => apiEndpoint('https://127.0.0.1/api'));
+});
+
+test('provider prefs accept both backends and reject unknown ones', () => {
+  const base = { ...require('../src/shared/security.cjs').DEFAULT_PREFS, memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} } };
+  assert.equal(prefs({ ...base, provider: 'openai', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4' }).provider, 'openai');
+  assert.throws(() => prefs({ ...base, provider: 'shell' }));
+  assert.throws(() => validateRequest({ action: 'api.key.set', data: { key: 'short' } }));
+  assert.throws(() => validateRequest({ action: 'api.key.set', data: { key: 'with space key' } }));
+  assert.deepEqual(validateRequest({ action: 'api.key.set', data: { key: 'abcd1234efgh5678' } }), { action: 'api.key.set', data: { key: 'abcd1234efgh5678' } });
+  assert.deepEqual(validateRequest({ action: 'api.key.clear', data: {} }), { action: 'api.key.clear', data: {} });
 });
 
 test('request schema rejects arbitrary operations and shell-like process values', () => {

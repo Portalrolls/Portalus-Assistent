@@ -309,6 +309,13 @@ legend { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing:
 .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
+/* Motion polish: hover states ease on the same curve, chevron rotates in place */
+.compact-chevron svg { transition: transform 220ms var(--ease); }
+.subtle-card, .app-launch, .device-row, .reminder-row, .connection-row, .chat-composer { transition: border-color 160ms var(--ease), background 160ms var(--ease); }
+.app-launch:hover, .device-row:hover, .reminder-row:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.panel .view { animation: panel-enter 200ms var(--ease) both; }
+.panel .view[hidden] { animation: none; }
+
 @media (max-width: 570px) {
   .nav-button { font-size: 10px; padding: 0 6px; gap: 5px; }
   .nav-button svg { width: 15px; }

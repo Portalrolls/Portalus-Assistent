@@ -4,11 +4,11 @@ import { Action, Card, Input, Label, Shell, ToolButton, styles } from '@/compone
 import { PortalusIcon } from '@/components/portalus-icon';
 import { useIsland } from '@/lib/island-store';
 import { parseCommand, type AppName } from '@/lib/island-core';
-import { chat, generateImage, type ChatMessage } from '@/lib/local-ai';
+import { chat, chatApi, generateImage, type ChatMessage } from '@/lib/local-ai';
 import { native, nativeExplanation } from '@/lib/native-bridge';
 
 export default function AssistantScreen() {
-  const { colors, settings, messages, setMessages, notify, startTimer, capabilities } = useIsland();
+  const { colors, settings, messages, setMessages, notify, startTimer, capabilities, apiKey } = useIsland();
   const [input, setInput] = useState(''); const [busy, setBusy] = useState(false); const sending = useRef(false);
   const [imageMode, setImageMode] = useState(false); const [listening, setListening] = useState(false);
   const [pendingApp, setPendingApp] = useState<AppName | null>(null);
@@ -45,7 +45,10 @@ export default function AssistantScreen() {
         } else if (command.kind === 'search') {
           await Linking.openURL(`https://www.google.com/search?q=${encodeURIComponent(command.query)}`); append({ role: 'assistant', content: 'Поиск открыт в вашем браузере. Я не читаю результаты автоматически.' });
         } else {
-          const answer = await chat(settings.endpoint, settings.model, history); append({ role: 'assistant', content: answer });
+          const answer = settings.provider === 'api'
+            ? await chatApi(settings.apiEndpoint, apiKey, settings.model, history)
+            : await chat(settings.endpoint, settings.model, history);
+          append({ role: 'assistant', content: answer });
           if (settings.voice && native) await native.speak(answer.slice(0, 4000));
         }
       }
@@ -57,10 +60,10 @@ export default function AssistantScreen() {
     try { const ok = await native.launchApp(app); append({ role: 'assistant', content: ok ? 'Приложение открыто.' : 'Система не нашла приложение или запретила запуск.' }); } catch { notify('Не удалось открыть приложение.'); }
   }
   return <Shell title="Что сделать?" subtitle="Ваш голос. Ваши команды. Ваше устройство.">
-    <Card><View style={styles.row}><View style={{ flexDirection: 'row', gap: 9, alignItems: 'center' }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: settings.model ? colors.accent : colors.muted }} /><Label size={13}>{settings.model || 'Модель не подключена'}</Label></View><ToolButton small icon="close" label="Очистить чат" disabled={busy} onPress={() => setMessages([])} /></View><Label muted size={12}>Ollama на вашем ПК. Переписка — только в памяти. Распознавание речи может использовать сервис ОС.</Label></Card>
+    <Card><View style={styles.row}><View style={{ flexDirection: 'row', gap: 9, alignItems: 'center' }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: settings.model ? colors.accent : colors.muted }} /><Label size={13}>{settings.model ? (settings.provider === 'api' ? 'API · ' + settings.model : settings.model) : 'Модель не подключена'}</Label></View><ToolButton small icon="close" label="Очистить чат" disabled={busy} onPress={() => setMessages([])} /></View><Label muted size={12}>{settings.provider === 'api' ? 'Облачный OpenAI-совместимый сервис. Ключ — только в защищённом хранилище.' : 'Ollama на вашем ПК. Переписка — только в памяти. Распознавание речи может использовать сервис ОС.'}</Label></Card>
     {messages.length === 0 && <View style={{ paddingVertical: 20, gap: 20 }}><PortalusIcon name="chat" size={38} color={colors.accent} /><Label size={22} style={styles.heading}>Меньше действий. Больше времени.</Label><Label muted size={14}>Открывайте приложения, ставьте таймеры и задавайте вопросы. Доступ к системе всегда ограничен разрешёнными действиями.</Label><View style={styles.wrap}>{['Запусти календарь', 'Таймер на 5 минут', 'Найди прогноз погоды'].map(text => <Action key={text} label={text} secondary onPress={() => setInput(text)} />)}</View></View>}
     <View style={{ gap: 16 }}>{messages.map((message, index) => <View key={index} style={{ gap: 8, padding: 18, borderRadius: 18, backgroundColor: message.role === 'user' ? colors.raised : colors.surface, borderWidth: message.role === 'assistant' ? 1 : 0, borderColor: colors.border }}><View style={styles.row}><Label muted size={11}>{message.role === 'user' ? 'ВЫ' : 'PORTALUS'}</Label>{message.role === 'assistant' && <ToolButton small icon="copy" label="Поделиться ответом" onPress={() => { void Share.share({ message: message.content }).catch(() => notify('Не удалось открыть меню отправки.')); }} />}</View><Label size={15} style={{ userSelect: 'text' }}>{message.content}</Label>{message.image && <Image source={{ uri: message.image }} accessibilityLabel="Сгенерированное изображение" style={{ width: '100%', aspectRatio: 1, borderRadius: 16 }} resizeMode="contain" />}</View>)}</View>
-    {busy && <Label muted>Локальная модель работает…</Label>}
+    {busy && <Label muted>Модель отвечает…</Label>}
     <View style={{ gap: 12 }}><Input accessibilityLabel={imageMode ? 'Описание изображения' : 'Сообщение помощнику'} multiline value={input} onChangeText={setInput} placeholder={listening ? 'Слушаю…' : imageMode ? 'Опишите изображение' : 'Напишите или скажите команду'} maxLength={16000} style={{ minHeight: 84 }} /><View style={styles.row}><View style={{ flexDirection: 'row', gap: 10 }}><ToolButton icon="mic" label={listening ? 'Остановить запись' : 'Голосовой ввод'} active={listening} disabled={busy} onPress={() => void microphone()} /><ToolButton icon="image" label="Режим изображения" active={imageMode} disabled={busy} onPress={() => setImageMode(!imageMode)} /></View><ToolButton icon="send" label="Отправить" active disabled={busy || !input.trim()} onPress={() => void send()} /></View><Label muted size={11}>{imageMode ? 'Изображения: отдельный локальный сервер AUTOMATIC1111.' : 'После голосового ввода проверьте текст и нажмите «Отправить».'}</Label></View>
     <Modal visible={pendingApp !== null} transparent animationType={settings.reduceMotion ? 'none' : 'fade'} onRequestClose={() => setPendingApp(null)}><View style={{ flex: 1, backgroundColor: '#00000099', justifyContent: 'center', padding: 28 }}><Card><Label size={20}>Открыть приложение?</Label><Label>Разрешённое действие: {pendingApp}</Label><Label muted size={12}>ИИ не получает другие права на устройстве.</Label><Action label="Открыть" onPress={() => void launch()} /><Action label="Отмена" secondary onPress={() => setPendingApp(null)} /></Card></View></Modal>
   </Shell>;

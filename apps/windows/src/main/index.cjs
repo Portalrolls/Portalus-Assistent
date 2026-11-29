@@ -8,6 +8,7 @@ const { parseCommand } = require('../shared/commands.cjs');
 const { Reminders } = require('../shared/reminders.cjs');
 const { WindowsAdapter } = require('./windows.cjs');
 const { LocalAI } = require('./ai.cjs');
+const credentials = require('./credentials.cjs');
 const { Workspace } = require('./workspace.cjs');
 const { recordApp, recordUrl, addFavorite, addAlias, rememberProfile, rememberNote, clearProfileMemory } = require('../shared/memory.cjs');
 
@@ -32,7 +33,7 @@ let lastReminder = null;
 let mediaInterval = null;
 let media = { available: false, title: '', artist: '', album: '', playing: false, positionSeconds: 0, durationSeconds: 0, source: '' };
 const windows = new WindowsAdapter();
-const ai = new LocalAI(() => prefs);
+const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get() }));
 const workspace = new Workspace();
 const reminders = new Reminders(item => {
   lastReminder = item;
@@ -48,7 +49,7 @@ function snapshot() {
   return {
     expanded, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
-    lastReminder, chatBusy: ai.chatBusy,
+    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(),
     capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
     mediaMessage, media
   };
@@ -106,6 +107,7 @@ function setupShortcut() {
 }
 async function loadPrefs() {
   try { prefs = validatePrefs(JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'))); } catch { prefs = { ...DEFAULT_PREFS }; }
+  await credentials.load(app.getPath('userData')).catch(() => {});
   if (process.platform === 'win32' && app.isPackaged) prefs.autostart = app.getLoginItemSettings().openAtLogin;
   else prefs.autostart = false;
 }
@@ -120,10 +122,10 @@ async function savePrefs(next) {
   const target = path.join(directory, 'preferences.json');
   await fs.writeFile(target + '.tmp', JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
   await fs.rename(target + '.tmp', target);
-  const changedEndpoint = next.ollamaEndpoint !== prefs.ollamaEndpoint || next.model !== prefs.model;
+  const changedBackend = ['provider', 'ollamaEndpoint', 'apiEndpoint', 'model'].some(key => next[key] !== prefs[key]);
   const changedShortcut = next.shortcut !== prefs.shortcut;
   prefs = next;
-  if (changedEndpoint) ai.clear();
+  if (changedBackend) ai.clear();
   if (changedShortcut) setupShortcut();
   emitState(); return snapshot();
 }
@@ -190,6 +192,14 @@ async function dispatch(action, data) {
     case 'media.snapshot': return refreshMedia(false);
     case 'media.toggle': { await windows.mediaToggle(); return refreshMedia(true); }
     case 'ollama.models': return ai.models();
+    case 'api.key.set': {
+      await credentials.set(app.getPath('userData'), data.key);
+      emitState(); return { ok: true };
+    }
+    case 'api.key.clear': {
+      await credentials.clear(app.getPath('userData')).catch(() => {});
+      emitState(); return null;
+    }
     case 'chat.clear': ai.clear(); return null;
     case 'chat.send': {
       // Only USER text enters this deterministic parser. No response from AI is dispatched.
@@ -265,7 +275,7 @@ async function dispatch(action, data) {
     }
     case 'screen.capture': {
       if (screenBusy) throw new Error('Анализ экрана уже выполняется.');
-      if (!await confirmation('Снимок экрана', 'Разрешить Portalus один снимок экрана?', 'Снимок будет передан только на настроенный Ollama-сервер для ответа на ваш вопрос. Файл не сохраняется и непрерывная запись не включается.', 'Сделать снимок')) return { cancelled: true };
+      if (!await confirmation('Снимок экрана', 'Разрешить Portalus один снимок экрана?', 'Снимок будет передан только на настроенный сервер модели для ответа на ваш вопрос. Файл не сохраняется и непрерывная запись не включается.', 'Сделать снимок')) return { cancelled: true };
       screenBusy = true;
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1600, height: 1000 }, fetchWindowIcons: false });

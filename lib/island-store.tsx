@@ -1,13 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import { native, unavailable, noPermissions, type Capabilities, type Permissions } from './native-bridge';
 import { remainingSeconds, nextAlarm } from './island-core';
 import type { ChatMessage } from './local-ai';
 
-export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; endpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
-const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'matte', endpoint: 'http://127.0.0.1:11434', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
+export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; provider: 'ollama' | 'api'; endpoint: string; apiEndpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
+const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'matte', provider: 'ollama', endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
 export function palette(settings: Settings) {
   const light = settings.theme === 'light';
   return { background: light ? '#F3F2F6' : '#101114', surface: light ? '#FFFFFF' : settings.theme === 'color' ? '#252335' : '#1B1C21', raised: light ? '#EAE9EF' : '#25262D', text: light ? '#17171D' : '#F6F5FA', muted: light ? '#656572' : '#A1A1B0', border: light ? '#D9D8E2' : '#33343F', accent: settings.accent, onAccent: '#15121E' };
@@ -18,16 +19,19 @@ interface Store {
   notice: string; notify(text: string): void; now: number; seconds: number; running: boolean;
   startTimer(seconds: number): Promise<void>; pauseTimer(): Promise<void>; resetTimer(): Promise<void>;
   scheduleAlarm(time: string): Promise<void>; removeAlarm(): Promise<void>; alarm: string;
+  apiKey: string; updateApiKey(key: string): void;
   messages: ChatMessage[]; setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
 }
 const Context = createContext<Store | null>(null);
 const KEY = 'portalus.preferences.v1';
+const KEY_API = 'portalus.apikey.v1';
 export function IslandProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState(defaults); const [loaded, setLoaded] = useState(false);
   const [capabilities, setCapabilities] = useState(unavailable); const [permissions, setPermissions] = useState(noPermissions);
   const [notice, notify] = useState(''); const [now, setNow] = useState(Date.now());
   const [deadline, setDeadline] = useState<number | null>(null); const [paused, setPaused] = useState(0);
   const [alarm, setAlarm] = useState(''); const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [apiKey, setApiKey] = useState('');
   const timerId = useRef<string | null>(null); const alarmId = useRef<string | null>(null); const generation = useRef(0);
   const seconds = remainingSeconds(deadline, paused, now);
   async function refreshNative() {
@@ -42,8 +46,9 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
           const safe: Partial<Settings> = {};
           if (['dark', 'light', 'color'].includes(value.theme)) safe.theme = value.theme;
           if (['matte', 'glass', 'soft'].includes(value.material)) safe.material = value.material;
+          if (['ollama', 'api'].includes(value.provider)) safe.provider = value.provider;
           if (/^#[0-9a-f]{6}$/i.test(value.accent)) safe.accent = value.accent;
-          for (const key of ['endpoint', 'model', 'imageEndpoint'] as const) if (typeof value[key] === 'string' && value[key].length < 512) safe[key] = value[key];
+          for (const key of ['endpoint', 'apiEndpoint', 'model', 'imageEndpoint'] as const) if (typeof value[key] === 'string' && value[key].length < 512) safe[key] = value[key];
           for (const key of ['voice', 'reduceMotion', 'background', 'startup'] as const) if (typeof value[key] === 'boolean') safe[key] = value[key];
           setSettings({ ...defaults, ...safe });
         } catch { notify('Настройки повреждены; использованы безопасные значения.'); }
@@ -54,6 +59,16 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', state => { if (state === 'active') { setNow(Date.now()); void refreshNative(); } });
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { clearInterval(tick); sub.remove(); };
+  }, []);
+  function updateApiKey(value: string) {
+    setApiKey(value);
+    if (Platform.OS === 'web') return;
+    if (value) SecureStore.setItemAsync(KEY_API, value).catch(() => notify('Не удалось сохранить ключ в защищённое хранилище устройства.'));
+    else SecureStore.deleteItemAsync(KEY_API).catch(() => {});
+  }
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    SecureStore.getItemAsync(KEY_API).then(value => { if (value) setApiKey(value); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!loaded) return;
@@ -99,6 +114,6 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     } catch (error) { notify(error instanceof Error ? error.message : 'Не удалось создать будильник.'); }
   }
   async function removeAlarm() { if (alarmId.current) await Notifications.cancelScheduledNotificationAsync(alarmId.current); alarmId.current = null; setAlarm(''); }
-  return <Context.Provider value={{ settings, updateSettings: patch => setSettings(s => ({ ...s, ...patch })), colors: palette(settings), capabilities, permissions, refreshNative, notice, notify, now, seconds, running: deadline !== null, startTimer, pauseTimer, resetTimer, scheduleAlarm, removeAlarm, alarm, messages, setMessages }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ settings, updateSettings: patch => setSettings(s => ({ ...s, ...patch })), colors: palette(settings), capabilities, permissions, refreshNative, notice, notify, now, seconds, running: deadline !== null, startTimer, pauseTimer, resetTimer, scheduleAlarm, removeAlarm, alarm, apiKey, updateApiKey, messages, setMessages }}>{children}</Context.Provider>;
 }
 export function useIsland(): Store { const value = useContext(Context); if (!value) throw new Error('IslandProvider required'); return value; }

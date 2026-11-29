@@ -2,13 +2,13 @@ import { validateEndpoint } from './island-core';
 export type ChatMessage = { role: 'user' | 'assistant'; content: string; image?: string };
 const SYSTEM = 'Ты Portalus, лаконичный русскоязычный помощник. Не утверждай, что выполнил действия, искал в интернете или прочитал файлы, если у тебя нет результатов инструмента. Ты не имеешь прямого доступа к ОС. Не проси пароли. Команды ОС обрабатывает приложение отдельно. Генерируемый код никогда не исполняется автоматически.';
 
-async function request(base: string, path: string, body?: unknown): Promise<any> {
+async function request(base: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<any> {
   const endpoint = validateEndpoint(base);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), path.includes('txt2img') ? 180000 : path === '/api/pull' ? 900000 : 60000);
   try {
     const response = await fetch(endpoint + path, {
-      method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      method: body ? 'POST' : 'GET', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal, redirect: 'error',
     });
     if (!response.ok) throw new Error(`Сервер вернул HTTP ${response.status}. Проверьте адрес и модель.`);
@@ -19,11 +19,56 @@ async function request(base: string, path: string, body?: unknown): Promise<any>
     throw new Error('Нет связи с локальным сервером. На телефоне localhost означает сам телефон; укажите LAN/HTTPS-адрес ПК. Для Web Preview серверу также нужен CORS и HTTPS.');
   } finally { clearTimeout(timeout); }
 }
+
+/** OpenAI-compatible base URL: HTTPS only, bounded path, no credentials/query/hash. */
+export function validateApiEndpoint(input: string): string {
+  let url: URL;
+  try { url = new URL(input.trim()); } catch { throw new Error('Укажите полный адрес API, например https://open.bigmodel.cn/api/paas/v4'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error('Адрес API: только HTTPS, без пароля, параметров и фрагмента.');
+  }
+  const pathname = url.pathname.replace(/\/+$/, '');
+  if (pathname.length > 100 || !/^\/[A-Za-z0-9._/-]*$/.test(pathname)) throw new Error('Путь адреса API слишком длинный или недопустимый.');
+  return url.origin + pathname;
+}
+
+async function apiRequest(base: string, apiKey: string, path: string, body?: unknown): Promise<any> {
+  if (!apiKey.trim()) throw new Error('Сохраните API-ключ в настройках — он нужен для запросов к сервису.');
+  const endpoint = validateApiEndpoint(base);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120000);
+  try {
+    const response = await fetch(endpoint + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey.trim() },
+      body: body ? JSON.stringify(body) : undefined, signal: controller.signal, redirect: 'error',
+    });
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) throw new Error('Сервис отклонил API-ключ (HTTP ' + response.status + '). Проверьте ключ.');
+      throw new Error(`Сервис вернул HTTP ${response.status}. Проверьте адрес, ключ и модель.`);
+    }
+    return await response.json();
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw new Error('Сервис не ответил вовремя.');
+    if (error instanceof Error && /HTTP/.test(error.message)) throw error;
+    throw new Error('Нет связи с сервисом модели. Проверьте интернет и адрес API.');
+  } finally { clearTimeout(timeout); }
+}
+
 export async function listModels(endpoint: string): Promise<string[]> {
   const data = await request(endpoint, '/api/tags');
   if (!Array.isArray(data.models)) throw new Error('Это не ответ Ollama. Проверьте адрес.');
   return data.models.map((m: any) => m.name).filter((name: unknown): name is string => typeof name === 'string');
 }
+
+export async function listApiModels(apiEndpoint: string, apiKey: string): Promise<string[]> {
+  const data = await apiRequest(apiEndpoint, apiKey, '/models');
+  const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  const names = rows.map((row: any) => row?.id).filter((name: unknown): name is string => typeof name === 'string' && name.length <= 120);
+  if (!names.length) throw new Error('Сервис не вернул список моделей. Проверьте адрес и ключ.');
+  return names.slice(0, 100);
+}
+
 export const LIGHTWEIGHT_MODELS = [
   { name: 'qwen2.5:0.5b', size: 'около 400 МБ', description: 'Быстрый русский текстовый помощник' },
   { name: 'qwen2.5:1.5b', size: 'около 1 ГБ', description: 'Лучшее качество при небольшом размере' },
@@ -42,6 +87,17 @@ export async function chat(endpoint: string, model: string, messages: ChatMessag
   });
   if (typeof data.message?.content !== 'string') throw new Error('Модель не вернула текст.');
   return data.message.content;
+}
+/** Any OpenAI-compatible service (GLM 4.5 Flash free tier, OpenRouter, Groq). */
+export async function chatApi(apiEndpoint: string, apiKey: string, model: string, messages: ChatMessage[]): Promise<string> {
+  if (!model.trim()) throw new Error('Выберите модель API в настройках.');
+  const data = await apiRequest(apiEndpoint, apiKey, '/chat/completions', {
+    model: model.trim(), stream: false, max_tokens: 2048, temperature: 0.6,
+    messages: [{ role: 'system', content: SYSTEM }, ...messages.slice(-16).map(({ role, content }) => ({ role, content: content.slice(0, 16000) }))],
+  });
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string') throw new Error('Модель не вернула текст.');
+  return content;
 }
 /** Optional local AUTOMATIC1111 with --api; not a public cloud API. */
 export async function generateImage(endpoint: string, prompt: string): Promise<string> {

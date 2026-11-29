@@ -10,6 +10,7 @@ function setModels(list, selected) {
 }
 export function syncSettings(prefs) {
   document.querySelectorAll('[name="theme"]').forEach(input => { input.checked = input.value === prefs.theme; });
+  document.querySelectorAll('[name="provider"]').forEach(input => { input.checked = input.value === prefs.provider; });
   $('#accent').value = prefs.accent;
   $('#glass').checked = prefs.glass;
   $('#neumorphism').checked = prefs.neumorphism;
@@ -17,6 +18,9 @@ export function syncSettings(prefs) {
   $('#autostart').checked = prefs.autostart;
   $('#shortcut').value = prefs.shortcut;
   $('#ollama-endpoint').value = prefs.ollamaEndpoint;
+  $('#api-endpoint').value = prefs.apiEndpoint;
+  $('#provider-ollama').hidden = prefs.provider !== 'ollama';
+  $('#provider-api').hidden = prefs.provider !== 'openai';
   $('#image-endpoint').value = prefs.imageEndpoint;
   $('#speak-replies').checked = prefs.speakReplies;
   setModels(models, prefs.model);
@@ -27,7 +31,9 @@ function readSettings() {
     accent: $('#accent').value, glass: $('#glass').checked,
     neumorphism: $('#neumorphism').checked, reducedMotion: $('#reduced-motion').checked,
     autostart: $('#autostart').checked, shortcut: $('#shortcut').value,
-    ollamaEndpoint: $('#ollama-endpoint').value.trim(), model: $('#model').value,
+    provider: document.querySelector('[name="provider"]:checked').value,
+    ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
+    model: $('#model').value,
     imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
     memory: getState()?.prefs?.memory || { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
   };
@@ -37,8 +43,8 @@ export async function checkConnection() {
     models = await api('ollama.models');
     const selected = getState().prefs.model;
     setModels(models, selected);
-    setConnection(true, models.length ? models.length + ' установленных моделей' + (selected ? ' · ' + selected : ' · выберите модель в настройках') : 'Сервер работает, но модели не установлены.');
-    $('#models-status').textContent = models.length ? 'Найдено моделей: ' + models.length : 'Моделей нет. Скачайте модель через Ollama вручную.';
+    setConnection(true, models.length ? models.length + ' доступных моделей' + (selected ? ' · ' + selected : ' · выберите модель в настройках') : 'Сервер работает, но моделей нет.');
+    $('#models-status').textContent = models.length ? 'Найдено моделей: ' + models.length : 'Моделей нет. Для Ollama скачайте модель вручную, для API проверьте ключ и адрес.';
     return models;
   } catch (error) {
     setConnection(false, error.message); $('#models-status').textContent = error.message; throw error;
@@ -48,20 +54,41 @@ export function setupSettings() {
   $('#settings-form').addEventListener('submit', event => {
     event.preventDefault();
     const button = event.submitter;
-    action(async () => { const next = await api('settings.save', readSettings()); applyState(next); syncSettings(next.prefs); toast('Настройки сохранены'); }, button);
+    action(async () => {
+      const next = await api('settings.save', readSettings());
+      applyState(next); syncSettings(next.prefs);
+      const key = $('#api-key').value.trim();
+      if (key) {
+        await api('api.key.set', { key });
+        $('#api-key').value = '';
+        toast('API-ключ сохранён в шифрованном хранилище');
+      }
+      toast('Настройки сохранены');
+    }, button);
   });
+  $('#api-key-clear').addEventListener('click', () => action(async () => {
+    await api('api.key.clear');
+    $('#api-key').value = '';
+    toast('API-ключ удалён');
+  }, $('#api-key-clear')));
   $('#load-models').addEventListener('click', () => action(async () => {
     // The changed endpoint must be validated/persisted before the native client uses it.
     const next = await api('settings.save', readSettings()); applyState(next); syncSettings(next.prefs);
     await checkConnection(); toast('Список моделей обновлён');
   }, $('#load-models')));
   $('#check-connection').addEventListener('click', () => action(checkConnection, $('#check-connection')));
-  for (const selector of ['[name="theme"]', '#accent', '#glass', '#neumorphism', '#reduced-motion']) {
-    document.querySelectorAll(selector).forEach(input => input.addEventListener('input', () => applyTheme(readSettings())));
+  for (const selector of ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion']) {
+    document.querySelectorAll(selector).forEach(input => input.addEventListener('input', () => {
+      applyTheme(readSettings());
+      if (input.name === 'provider') {
+        $('#provider-ollama').hidden = input.value !== 'ollama';
+        $('#provider-api').hidden = input.value !== 'openai';
+      }
+    }));
   }
   let backend = '';
   document.addEventListener('portalus-state', event => {
-    const next = event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.model;
+    const next = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;
     if (backend && next !== backend) setConnection(false, 'Настройки изменены. Проверьте подключение.');
     backend = next;
   });

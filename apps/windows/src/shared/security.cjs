@@ -3,10 +3,14 @@ const { normalizeMemory, cleanUrl } = require('./memory.cjs');
 
 const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
 const THEMES = Object.freeze(['black', 'white', 'lavender']);
+const PROVIDERS = Object.freeze(['ollama', 'openai']);
 const DEFAULT_PREFS = Object.freeze({
   theme: 'black', accent: '#B8ACFF', glass: false, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
-  ollamaEndpoint: 'http://127.0.0.1:11434', model: '',
+  provider: 'ollama',
+  ollamaEndpoint: 'http://127.0.0.1:11434',
+  apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
+  model: '',
   imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
   memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
 });
@@ -63,6 +67,19 @@ function webUrl(value) {
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) fail('Браузер Portalus принимает только HTTPS-ссылки без credentials и hash.');
   return url.href;
 }
+// OpenAI-compatible base URL: HTTPS origin with an optional bounded path
+// (https://open.bigmodel.cn/api/paas/v4, https://openrouter.ai/api/v1).
+function apiEndpoint(value) {
+  text(value, 240);
+  if (/[\s\\@?#]/.test(value)) fail('Адрес API не может содержать пароль, query, hash или пробелы.');
+  let url;
+  try { url = new URL(value); } catch { fail('Некорректный адрес API.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) fail('Адрес API: только HTTPS, без credentials, query и hash.');
+  if (!/^[A-Za-z0-9._-]{1,200}\.[A-Za-z]{2,24}$/.test(url.hostname)) fail('Некорректный хост API.');
+  const pathName = url.pathname.replace(/\/+$/, '');
+  if (pathName.length > 100 || !/^\/[A-Za-z0-9._/-]*$/.test(pathName)) fail('Путь адреса API слишком длинный или содержит недопустимые символы.');
+  return url.origin + pathName;
+}
 function prefs(value) {
   object(value, Object.keys(DEFAULT_PREFS));
   const next = { ...DEFAULT_PREFS, ...value };
@@ -70,7 +87,9 @@ function prefs(value) {
   if (!/^#[0-9A-Fa-f]{6}$/.test(next.accent)) fail('Некорректный цвет.');
   for (const key of ['glass', 'neumorphism', 'reducedMotion', 'autostart', 'speakReplies']) if (typeof next[key] !== 'boolean') fail('Ожидалось логическое значение.');
   if (!['F8+G', 'Ctrl+Shift+Space'].includes(next.shortcut)) fail('Неизвестное сочетание.');
+  if (!PROVIDERS.includes(next.provider)) fail('Неизвестный провайдер модели.');
   next.ollamaEndpoint = endpoint(next.ollamaEndpoint);
+  next.apiEndpoint = apiEndpoint(next.apiEndpoint);
   next.imageEndpoint = endpoint(next.imageEndpoint, true);
   text(next.model, 120, 0);
   if (/[\r\n]/.test(next.model)) fail('Некорректное имя модели.');
@@ -101,6 +120,8 @@ const SCHEMAS = Object.freeze({
   'voice.listen': value => object(value, []),
   'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
+  'api.key.set': value => { object(value, ['key']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); return { key }; },
+  'api.key.clear': value => object(value, []),
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
@@ -111,4 +132,4 @@ function validateRequest(request) {
   if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
   return { action: request.action, data: SCHEMAS[request.action](request.data) };
 }
-module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, fileName, projectName, webUrl, prefs, validateRequest };
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, prefs, validateRequest, PROVIDERS };
