@@ -6,6 +6,7 @@ function setModels(list, selected) {
   const names = [...new Set([...list, ...(selected ? [selected] : [])])];
   names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; select.append(option); });
   select.value = selected;
+  document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
 export function syncSettings(prefs) {
   document.querySelectorAll('[name="theme"]').forEach(input => { input.checked = input.value === prefs.theme; });

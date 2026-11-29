@@ -44,3 +44,23 @@ button { min-height: 40px; }
 .reminder-row, .device-row { border-radius: 10px; }
 .toast { border-radius: 9px; }
 @media (max-width: 570px) { .view { padding-left: 17px; padding-right: 17px; } .island.expanded { width: calc(100vw - 24px); } }
+
+/* Composer controls: the model is a decision, not a second toolbar. */
+.model-picker { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0; padding: 0 7px 0 5px; border: 1px solid var(--line); border-radius: 18px; color: var(--muted); background: transparent; cursor: pointer; }
+.model-picker:hover, .model-picker:focus-within { color: var(--ink); background: var(--hover); }
+.model-picker select { width: 86px; min-height: 30px; height: 30px; padding: 0 18px 0 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: 10px; cursor: pointer; }
+.model-picker select:focus-visible { outline: none; }
+.model-mark { display: inline-grid; place-items: center; width: 21px; height: 21px; border: 1px solid currentColor; border-radius: 50%; color: var(--accent); font-size: 8px; font-weight: 700; letter-spacing: -.04em; line-height: 1; transition: background 160ms, color 160ms, transform 160ms; }
+.model-picker:hover .model-mark, .model-picker:focus-within .model-mark { color: var(--accent-ink); background: var(--accent); transform: rotate(-8deg); }
+.composer-actions .icon-button { min-width: 36px; width: 36px; height: 36px; min-height: 36px; }
+.composer-actions .primary { border-radius: 50%; }
+@media (max-width: 570px) { .model-picker select { width: 68px; } .model-picker { gap: 4px; padding-right: 5px; } }
+.message-content p { margin: 0 0 9px; }
+.message-content p:last-child { margin-bottom: 0; }
+.code-block { margin: 10px 0; padding: 11px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: #090a0caa; color: #e7e5ed; font: 11px/1.6 "Cascadia Code", Consolas, monospace; user-select: text; }
+.code-block small { display: block; margin-bottom: 6px; color: var(--muted); font: 10px/1.2 "Segoe UI", sans-serif; }
+.code-keyword { color: var(--accent); }
+.code-comment { color: #87908d; }
+.response-table { width: 100%; margin: 10px 0; border-collapse: collapse; font-size: 11px; user-select: text; }
+.response-table th, .response-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.response-table th { color: var(--muted); font-weight: 600; }
