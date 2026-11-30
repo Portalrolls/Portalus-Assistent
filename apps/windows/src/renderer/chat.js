@@ -14,14 +14,17 @@ let voiceCallBusy = false;
 let voiceCallRestart = null;
 function speakText(value) {
   const synth = window.speechSynthesis;
-  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Встроенная озвучка Chromium недоступна.');
-  synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(String(value || '').slice(0, 8000));
-  utterance.lang = 'ru-RU'; utterance.rate = 1; utterance.pitch = 1;
-  const russianVoice = synth.getVoices().find(voice => /^ru(?:-|$)/i.test(voice.lang));
-  if (russianVoice) utterance.voice = russianVoice;
-  utterance.onerror = () => toast('Не удалось озвучить ответ. Проверьте голоса Windows.', 'error');
-  synth.speak(utterance);
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return Promise.resolve(false);
+  return new Promise(resolve => {
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(value || '').slice(0, 8000));
+    utterance.lang = 'ru-RU'; utterance.rate = 1; utterance.pitch = 1;
+    const russianVoice = synth.getVoices().find(voice => /^ru(?:-|$)/i.test(voice.lang));
+    if (russianVoice) utterance.voice = russianVoice;
+    utterance.onend = () => resolve(true);
+    utterance.onerror = () => { toast('Не удалось озвучить ответ. Проверьте установленные голоса Windows.', 'error'); resolve(false); };
+    synth.speak(utterance);
+  });
 }
 function recognitionConstructor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
 function voiceState(active, listening = false) {
@@ -86,7 +89,7 @@ async function processVoiceTurn(text) {
     if (result.imageDataUrl) { const image = document.createElement('img'); image.className = 'generated-image'; image.alt = 'Изображение, созданное Portalus'; image.loading = 'lazy'; image.src = result.imageDataUrl; pending.append(image); }
     compactSay(result.text || 'Готово.');
     if (result.navigate) selectTab(result.navigate);
-    if (result.text) speakText(result.text);
+    if (result.text) await speakText(result.text);
   } catch (error) { pending.textContent = error.message; toast(error.message, 'error'); }
   finally { voiceCallBusy = false; scheduleVoiceCallResume(); }
 }
