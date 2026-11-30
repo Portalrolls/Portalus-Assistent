@@ -85,7 +85,19 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     if (Platform.OS === 'web') { setApiKey(''); return; }
     let active = true;
     setApiKey('');
-    SecureStore.getItemAsync(`${KEY_API}.${settings.apiProvider}`).then(value => { if (active) setApiKey(value || ''); }).catch(() => {});
+    SecureStore.getItemAsync(KEY_API + '.' + settings.apiProvider).then(async value => {
+      if (!active) return;
+      if (value) { setApiKey(value); return; }
+      // Migrate the previous single-key setting without exposing it in preferences or logs.
+      if (settings.apiProvider === 'glm') {
+        const legacy = await SecureStore.getItemAsync(KEY_API).catch(() => null);
+        if (legacy && active) {
+          await SecureStore.setItemAsync(KEY_API + '.' + settings.apiProvider, legacy).catch(() => {});
+          await SecureStore.deleteItemAsync(KEY_API).catch(() => {});
+          setApiKey(legacy);
+        }
+      }
+    }).catch(() => {});
     return () => { active = false; };
   }, [settings.apiProvider]);
   useEffect(() => {
