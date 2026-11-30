@@ -132,8 +132,9 @@ export function applyState(next) {
   $('#media-toggle-icon').replaceChildren(icon(media.playing ? 'pause' : 'play'));
   $('#media-state').textContent = media.available ? (media.playing ? 'Играет' : 'Пауза') : '';
   $('#autostart').disabled = !next.capabilities.autostart;
-  $('#listen').disabled = !(next.hasApiKey || next.capabilities.voice);
-  $('#speak-replies').disabled = !next.capabilities.voice;
+  const browserRecognition = typeof window.SpeechRecognition !== 'undefined' || typeof window.webkitSpeechRecognition !== 'undefined';
+  $('#listen').disabled = !(next.hasApiKey || browserRecognition);
+  $('#speak-replies').disabled = !('speechSynthesis' in window);
   $('#autostart-hint').textContent = next.capabilities.autostart ? 'Windows или администратор могут отключить автозапуск в настройках системы.' : 'Автозапуск доступен только после установки Windows-сборки.';
   $('#provider-ollama').hidden = next.prefs.provider !== 'ollama';
   $('#provider-api').hidden = next.prefs.provider !== 'openai';

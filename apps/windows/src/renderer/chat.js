@@ -3,6 +3,73 @@ import { icon } from './icons.js';
 let busy = false;
 let chatEpoch = 0;
 let lastBackend = '';
+let browserRecognition = null;
+let voiceCallRecognition = null;
+let voiceCallActive = false;
+let voiceCallBusy = false;
+let voiceCallRestart = null;
+function speakText(value) {
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Встроенная озвучка Chromium недоступна.');
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(String(value || '').slice(0, 8000));
+  utterance.lang = 'ru-RU'; utterance.rate = 1; utterance.pitch = 1;
+  const russianVoice = synth.getVoices().find(voice => /^ru(?:-|$)/i.test(voice.lang));
+  if (russianVoice) utterance.voice = russianVoice;
+  utterance.onerror = () => toast('Не удалось озвучить ответ. Проверьте голоса Windows.', 'error');
+  synth.speak(utterance);
+}
+function recognitionConstructor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+function voiceState(active, listening = false) { document.dispatchEvent(new CustomEvent('portalus-voice-state', { detail: { active, listening } })); }
+function stopVoiceCall() {
+  voiceCallActive = false; voiceCallBusy = false; clearTimeout(voiceCallRestart); voiceCallRestart = null;
+  const recognition = voiceCallRecognition; voiceCallRecognition = null;
+  try { recognition?.stop(); } catch {}
+  window.speechSynthesis?.cancel(); voiceState(false, false);
+}
+function scheduleVoiceCallResume() {
+  clearTimeout(voiceCallRestart);
+  if (!voiceCallActive || voiceCallBusy || !voiceCallRecognition) return;
+  voiceCallRestart = setTimeout(() => {
+    if (!voiceCallActive || voiceCallBusy || !voiceCallRecognition) return;
+    try { voiceCallRecognition.start(); voiceState(true, true); } catch {}
+  }, 350);
+}
+async function processVoiceTurn(text) {
+  if (!voiceCallActive || voiceCallBusy || !text.trim()) return;
+  voiceCallBusy = true; try { voiceCallRecognition?.stop(); } catch {}
+  voiceState(true, false); addMessage('user', text);
+  const pending = addMessage('assistant', 'Отвечаю…');
+  try {
+    const result = await api('chat.send', { text });
+    pending.textContent = result.text || 'Готово.'; compactSay(result.text || 'Готово.');
+    if (result.navigate) selectTab(result.navigate);
+    if (result.text) speakText(result.text);
+  } catch (error) { pending.textContent = error.message; toast(error.message, 'error'); }
+  finally { voiceCallBusy = false; scheduleVoiceCallResume(); }
+}
+function startVoiceCall() {
+  if (voiceCallActive) { stopVoiceCall(); return; }
+  const Recognition = recognitionConstructor();
+  if (!Recognition) throw new Error('Голосовой разговор недоступен: Chromium не предоставляет Speech Recognition. Для диктовки можно использовать API с /audio/transcriptions.');
+  const recognition = new Recognition();
+  recognition.lang = 'ru-RU'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
+  recognition.onresult = event => {
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (result.isFinal && result[0]?.transcript) { void processVoiceTurn(result[0].transcript.trim()); break; }
+    }
+  };
+  recognition.onerror = event => {
+    if (event.error === 'no-speech' || event.error === 'aborted') return;
+    toast('Голосовой ввод: ' + (event.error || 'ошибка распознавания'), 'error');
+    if (['not-allowed', 'service-not-allowed', 'network'].includes(event.error)) stopVoiceCall();
+  };
+  recognition.onend = () => { if (voiceCallActive && !voiceCallBusy) scheduleVoiceCallResume(); };
+  voiceCallRecognition = recognition; voiceCallActive = true;
+  try { recognition.start(); voiceState(true, true); }
+  catch (error) { stopVoiceCall(); throw new Error('Не удалось запустить микрофон: ' + error.message); }
+}
 function compactSay(text) {
   document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text } }));
 }
@@ -97,8 +164,8 @@ function addMessage(role, text) {
     const controls = document.createElement('div'); controls.className = 'message-tools';
     const copy = document.createElement('button'); copy.className = 'icon-button'; copy.title = 'Скопировать текст'; copy.setAttribute('aria-label', copy.title); copy.append(icon('copy'));
     copy.addEventListener('click', () => action(async () => { await navigator.clipboard.writeText(text); toast('Текст скопирован'); }, copy));
-    const speak = document.createElement('button'); speak.className = 'icon-button'; speak.title = 'Озвучить через Windows SAPI'; speak.setAttribute('aria-label', speak.title); speak.disabled = !getState().capabilities.voice; speak.append(icon('volume'));
-    speak.addEventListener('click', () => action(() => api('voice.speak', { text: text.slice(0, 8000) }), speak));
+    const speak = document.createElement('button'); speak.className = 'icon-button'; speak.title = 'Озвучить ответ'; speak.setAttribute('aria-label', speak.title); speak.disabled = !window.speechSynthesis; speak.append(icon('volume'));
+    speak.addEventListener('click', () => action(() => speakText(text.slice(0, 8000)), speak));
     controls.append(copy, speak); node.append(controls);
   }
   $('#messages').append(node);
@@ -193,7 +260,7 @@ export function setupChat() {
       else pending.textContent = result.text;
       compactSay(result.text);
       if (result.navigate) selectTab(result.navigate);
-      if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
+      if (getState().prefs.speakReplies && window.speechSynthesis) action(() => speakText(result.text.slice(0, 8000)));
     } catch (error) { if (epoch === chatEpoch) pending.textContent = error.message; toast(error.message, 'error'); }
     finally { busy = false; $('#send-chat').disabled = false; }
   });
@@ -208,7 +275,7 @@ export function setupChat() {
     if (result.cancelled) { pending.textContent = 'Анализ экрана отменён.'; return; }
     pending.textContent = result.text;
     compactSay(result.text);
-    if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
+    if (getState().prefs.speakReplies && window.speechSynthesis) action(() => speakText(result.text.slice(0, 8000)));
   }, $('#see-screen')));
   $('#read-page').addEventListener('click', () => action(async () => {
     const question = $('#chat-input').value.trim();
@@ -216,10 +283,9 @@ export function setupChat() {
     const result = await api('browser.read', { question });
     pending.textContent = result.text;
     compactSay(result.text);
-    if (getState().prefs.speakReplies && getState().capabilities.voice) action(() => api('voice.speak', { text: result.text.slice(0, 8000) }));
+    if (getState().prefs.speakReplies && window.speechSynthesis) action(() => speakText(result.text.slice(0, 8000)));
   }, $('#read-page')));
-  // Dictation: record in the renderer, transcribe on the configured provider
-  // (OpenAI-compatible /audio/transcriptions), fall back to Windows SAPI.
+  // Dictation prefers browser speech recognition; recorded audio is the API fallback.
   let recorder = null;
   let recordStream = null;
   let recordChunks = [];
@@ -231,7 +297,21 @@ export function setupChat() {
     listenButton.setAttribute('aria-label', listenButton.title);
     $('#chat-input').placeholder = active ? 'Запись… нажмите кнопку, чтобы остановить' : 'Напишите сообщение…';
   }
+  function startBrowserDictation() {
+    const Recognition = recognitionConstructor(); if (!Recognition) return false;
+    const recognition = new Recognition();
+    recognition.lang = 'ru-RU'; recognition.continuous = false; recognition.interimResults = false; recognition.maxAlternatives = 1;
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || '').join(' ').trim();
+      if (transcript) { const input = $('#chat-input'); input.value = ((input.value ? input.value + ' ' : '') + transcript).slice(0, 8000); input.focus(); toast('Диктовка готова. Проверьте текст перед отправкой.'); }
+    };
+    recognition.onerror = event => { if (event.error !== 'no-speech' && event.error !== 'aborted') toast('Распознавание речи: ' + event.error, 'error'); };
+    recognition.onend = () => { if (browserRecognition === recognition) { browserRecognition = null; setRecording(false); } };
+    browserRecognition = recognition; recognition.start(); setRecording(true); return true;
+  }
   async function startDictation() {
+    if (startBrowserDictation()) return;
+    if (!getState()?.hasApiKey) throw new Error('Встроенное распознавание речи недоступно. Для диктовки добавьте API-ключ сервиса с поддержкой /audio/transcriptions.');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Запись звука недоступна в этом окружении.');
     recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) || '';
@@ -260,6 +340,7 @@ export function setupChat() {
     });
   }
   async function finishDictation() {
+    if (browserRecognition) { const recognition = browserRecognition; browserRecognition = null; try { recognition.stop(); } catch {} setRecording(false); return; }
     clearTimeout(recordTimer);
     setRecording(false);
     const stopped = await stopRecording();
@@ -279,20 +360,14 @@ export function setupChat() {
       input.value = ((input.value ? input.value + ' ' : '') + result.text).slice(0, 8000);
       input.focus();
       toast('Диктовка готова. Проверьте текст перед отправкой.');
-    } catch (error) {
-      if (getState()?.capabilities.voice) {
-        toast('Сервис распознавания недоступен, пробую Windows SAPI…');
-        const sapi = await api('voice.listen').catch(() => null);
-        if (sapi?.cancelled) return;
-        if (sapi?.text) { $('#chat-input').value = sapi.text.slice(0, 8000); $('#chat-input').focus(); toast('Диктовка SAPI готова. Проверьте текст.'); return; }
-      }
-      throw error;
-    } finally { listenButton.disabled = false; }
+    } catch (error) { throw error; }
+    finally { listenButton.disabled = false; }
   }
   listenButton.addEventListener('click', () => action(async () => {
     if (listenButton.classList.contains('recording')) return finishDictation();
     await startDictation();
   }, listenButton));
+  document.addEventListener('portalus-voice-call-toggle', () => action(async () => { if (voiceCallActive) stopVoiceCall(); else startVoiceCall(); }));
   document.addEventListener('portalus-state', event => {
     const backend = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;
     if (lastBackend && lastBackend !== backend) resetMessages();

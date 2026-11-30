@@ -43,17 +43,17 @@ export function setupIsland() {
     $('#compact-tools').hidden = true; compactInput.focus();
   }));
   $('#compact-expand').addEventListener('click', () => action(() => api('toggle')));
-  $('#compact-plus').addEventListener('click', () => { $('#compact-tools').hidden = !$('#compact-tools').hidden; });
-  $('#compact-voice').addEventListener('click', () => action(async () => {
-    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
-    selectTab('chat'); $('#listen').click();
-  }));
+  $('#compact-plus').addEventListener('click', () => action(() => api('compact.tools.toggle')));
+  $('#compact-voice').addEventListener('click', () => {
+    action(() => api('compact.tools.toggle'));
+    document.dispatchEvent(new CustomEvent('portalus-voice-call-toggle'));
+  });
   $('#compact-screen').addEventListener('click', () => action(async () => {
-    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    await api('compact.tools.toggle'); await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
     selectTab('chat'); $('#see-screen').click();
   }));
   $('#compact-reminder').addEventListener('click', () => action(async () => {
-    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    await api('compact.tools.toggle'); await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
     selectTool('timers');
   }));
   compactForm.addEventListener('submit', async event => {
@@ -99,7 +99,7 @@ export function setupIsland() {
     compact.setAttribute('aria-expanded', String(expanded));
     compact.classList.toggle('mini-chat', Boolean(miniChatOpen));
     compactForm.hidden = !miniChatOpen;
-    if (!miniChatOpen) $('#compact-tools').hidden = true;
+    $('#compact-tools').hidden = !miniToolsOpen;
     if (chatBusy) setMood('🤔', 'Думаю…');
     if (changed && document.hasFocus()) (expanded ? $('#collapse') : compact).focus({ preventScroll: true });
     voice.disabled = !capabilities.voice;
@@ -107,6 +107,11 @@ export function setupIsland() {
     latestMedia = media || null;
     if (!chatBusy && !miniChatOpen) setMood('🙂', greetingForTime());
     refreshCompact(latestMedia);
+  });
+  document.addEventListener('portalus-voice-state', event => {
+    const active = Boolean(event.detail?.active);
+    setMood(active ? (event.detail?.listening ? '🎧' : '🤖') : '🙂', active ? (event.detail?.listening ? 'Слушаю вас…' : 'Отвечаю…') : greetingForTime());
+    $('#compact-voice').textContent = active ? 'Завершить разговор' : 'Голосовой разговор';
   });
   document.addEventListener('portalus-compact-message', event => {
     const text = String(event.detail?.text || '').replace(/\s+/g, ' ').trim();

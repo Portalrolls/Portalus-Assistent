@@ -22,6 +22,7 @@ let window = null;
 let tray = null;
 let expanded = false;
 let miniChatOpen = false;
+let miniToolsOpen = false;
 let quitting = false;
 let prefs = { ...DEFAULT_PREFS };
 let shortcutStatus = 'Сочетание ещё не настроено';
@@ -61,7 +62,7 @@ function snapshot() {
     : 'Активная медиасессия Windows не найдена.';
   const lanHost = lanAddress();
   return {
-    expanded, miniChatOpen, prefs, platform: process.platform, packaged: app.isPackaged,
+    expanded, miniChatOpen, miniToolsOpen, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
     lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
@@ -106,7 +107,7 @@ function positionWindow(isExpanded, reposition = true) {
   const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
   const area = display.workArea;
   const width = Math.min(isExpanded ? 720 : miniChatOpen ? 620 : 340, area.width - 16);
-  const height = Math.min(isExpanded ? 674 : 90, area.height - 16);
+  const height = Math.min(isExpanded ? 674 : miniToolsOpen ? 150 : 90, area.height - 16);
   window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
 }
 function stopDockAnim() { clearInterval(dockAnim); dockAnim = null; }
@@ -167,6 +168,7 @@ function showIsland(next = !expanded, focus = true) {
   docked = false; dockZone = null; idleSince = Date.now();
   expanded = next;
   miniChatOpen = false;
+  miniToolsOpen = false;
   if (expanded) positionWindow(true);
   emitState();
   if (expanded && focus) window.show();
@@ -245,12 +247,15 @@ async function dispatch(action, data) {
     case 'toggle': showIsland(); return snapshot();
     case 'compact.chat.open': {
       if (expanded) return { open: false, expanded: true };
-      miniChatOpen = true; positionWindow(false); window.show(); window.focus(); emitState(); return { open: true };
+      miniChatOpen = true; miniToolsOpen = false; positionWindow(false); window.show(); window.focus(); emitState(); return { open: true };
     }
     case 'compact.chat.close': {
-      miniChatOpen = false; positionWindow(false); window.showInactive(); emitState(); return { open: false };
+      miniChatOpen = false; miniToolsOpen = false; positionWindow(false); window.showInactive(); emitState(); return { open: false };
     }
-    case 'hide': miniChatOpen = false; window.hide(); emitState(); return null;
+    case 'compact.tools.toggle': {
+      miniChatOpen = true; miniToolsOpen = !miniToolsOpen; positionWindow(false); window.showInactive(); emitState(); return { open: miniToolsOpen };
+    }
+    case 'hide': miniChatOpen = false; miniToolsOpen = false; window.hide(); emitState(); return null;
     case 'settings.save': return savePrefs(data);
     case 'apps.launch': await windows.launch(data.id, shell); await saveMemory(recordApp(prefs.memory, data.id)); return { ok: true };
     case 'folder.open': await windows.openFolder(data.id, shell); return { ok: true };

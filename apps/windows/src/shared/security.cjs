@@ -111,6 +111,7 @@ const SCHEMAS = Object.freeze({
   'toggle': value => object(value, []),
   'compact.chat.open': value => object(value, []),
   'compact.chat.close': value => object(value, []),
+  'compact.tools.toggle': value => object(value, []),
   'hide': value => object(value, []),
   'settings.save': value => prefs(value),
   'apps.launch': value => { object(value, ['id']); if (!APP_IDS.includes(value.id)) fail('Приложение не входит в белый список.'); return value; },
