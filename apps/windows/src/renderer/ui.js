@@ -133,7 +133,7 @@ export function applyState(next) {
   $('#media-state').textContent = media.available ? (media.playing ? 'Играет' : 'Пауза') : '';
   $('#autostart').disabled = !next.capabilities.autostart;
   const browserRecognition = typeof window.SpeechRecognition !== 'undefined' || typeof window.webkitSpeechRecognition !== 'undefined';
-  $('#listen').disabled = !(next.hasApiKey || browserRecognition);
+  $('#listen').disabled = !(next.hasTranscription || browserRecognition);
   $('#speak-replies').disabled = !('speechSynthesis' in window);
   if ($('#pollinations-key-status')) $('#pollinations-key-status').textContent = next.hasPollinationsKey ? 'Ключ Pollinations сохранён в зашифрованном хранилище.' : 'Ключ Pollinations не задан.';
   $('#autostart-hint').textContent = next.capabilities.autostart ? 'Windows или администратор могут отключить автозапуск в настройках системы.' : 'Автозапуск доступен только после установки Windows-сборки.';

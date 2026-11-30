@@ -6,6 +6,9 @@ let chatEpoch = 0;
 let lastBackend = '';
 let browserRecognition = null;
 let voiceCallRecognition = null;
+let voiceCallRecorder = null;
+let voiceCallStream = null;
+let voiceChunkBusy = false;
 let voiceCallActive = false;
 let voiceCallBusy = false;
 let voiceCallRestart = null;
@@ -26,22 +29,55 @@ function voiceState(active, listening = false) {
   api('voice.call.state', { active, listening }).catch(() => {});
 }
 function stopVoiceCall() {
-  voiceCallActive = false; voiceCallBusy = false; clearTimeout(voiceCallRestart); voiceCallRestart = null;
+  voiceCallActive = false; voiceCallBusy = false; voiceChunkBusy = false; clearTimeout(voiceCallRestart); voiceCallRestart = null;
   const recognition = voiceCallRecognition; voiceCallRecognition = null;
   try { recognition?.stop(); } catch {}
+  const recorder = voiceCallRecorder; voiceCallRecorder = null;
+  try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch {}
+  voiceCallStream?.getTracks().forEach(track => track.stop()); voiceCallStream = null;
   window.speechSynthesis?.cancel(); voiceState(false, false);
 }
 function scheduleVoiceCallResume() {
   clearTimeout(voiceCallRestart);
-  if (!voiceCallActive || voiceCallBusy || !voiceCallRecognition) return;
+  if (!voiceCallActive || voiceCallBusy) return;
+  if (voiceCallRecorder) {
+    voiceCallRestart = setTimeout(() => {
+      if (!voiceCallActive || voiceCallBusy || !voiceCallRecorder || voiceCallRecorder.state !== 'paused') return;
+      try { voiceCallRecorder.resume(); voiceState(true, true); } catch {}
+    }, 350);
+    return;
+  }
+  if (!voiceCallRecognition) return;
   voiceCallRestart = setTimeout(() => {
     if (!voiceCallActive || voiceCallBusy || !voiceCallRecognition) return;
     try { voiceCallRecognition.start(); voiceState(true, true); } catch {}
   }, 350);
 }
+async function processVoiceChunk(blob) {
+  if (!voiceCallActive || voiceChunkBusy || voiceCallBusy) return;
+  voiceChunkBusy = true;
+  try {
+    if (voiceCallRecorder?.state === 'recording') voiceCallRecorder.pause();
+    voiceState(true, false);
+    const audio = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(new Error('Не удалось прочитать аудиофрагмент.'));
+      reader.readAsDataURL(blob);
+    });
+    const result = await api('voice.transcribe', { audio, mime: blob.type || 'audio/webm' });
+    const transcript = String(result.text || '').trim();
+    if (transcript) await processVoiceTurn(transcript);
+  } catch (error) {
+    toast('Распознавание речи: ' + error.message, 'error');
+  } finally {
+    voiceChunkBusy = false;
+    if (voiceCallActive && !voiceCallBusy) scheduleVoiceCallResume();
+  }
+}
 async function processVoiceTurn(text) {
   if (!voiceCallActive || voiceCallBusy || !text.trim()) return;
-  voiceCallBusy = true; try { voiceCallRecognition?.stop(); } catch {}
+  voiceCallBusy = true; try { voiceCallRecognition?.stop(); } catch {} try { if (voiceCallRecorder?.state === 'recording') voiceCallRecorder.pause(); } catch {}
   voiceState(true, false); addMessage('user', text);
   const pending = addMessage('assistant', 'Отвечаю…');
   try {
@@ -54,10 +90,22 @@ async function processVoiceTurn(text) {
   } catch (error) { pending.textContent = error.message; toast(error.message, 'error'); }
   finally { voiceCallBusy = false; scheduleVoiceCallResume(); }
 }
-function startVoiceCall() {
+async function startVoiceCall() {
   if (voiceCallActive) { stopVoiceCall(); return; }
   const Recognition = recognitionConstructor();
-  if (!Recognition) throw new Error('Голосовой разговор недоступен: Chromium не предоставляет Speech Recognition. Для диктовки можно использовать API с /audio/transcriptions.');
+  if (!Recognition) {
+    if (!getState()?.hasTranscription) throw new Error('Голосовой разговор недоступен. Нужен встроенный Speech Recognition или API-ключ GLM/Groq/Whisper для распознавания речи.');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Браузер не предоставляет доступ к микрофону или MediaRecorder.');
+    voiceCallStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) || '';
+    voiceCallRecorder = new MediaRecorder(voiceCallStream, mime ? { mimeType: mime } : undefined);
+    voiceCallActive = true;
+    voiceCallRecorder.ondataavailable = event => { if (event.data?.size && voiceCallActive && !voiceChunkBusy) void processVoiceChunk(event.data); };
+    voiceCallRecorder.onerror = event => { toast('Ошибка записи микрофона: ' + (event.error?.message || 'неизвестная ошибка'), 'error'); stopVoiceCall(); };
+    voiceCallRecorder.start(5000);
+    voiceState(true, true);
+    return;
+  }
   const recognition = new Recognition();
   recognition.lang = 'ru-RU'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
   recognition.onresult = event => {
@@ -332,7 +380,7 @@ export function setupChat() {
   }
   async function startDictation() {
     if (startBrowserDictation()) return;
-    if (!getState()?.hasApiKey) throw new Error('Встроенное распознавание речи недоступно. Для диктовки добавьте API-ключ сервиса с поддержкой /audio/transcriptions.');
+    if (!getState()?.hasTranscription) throw new Error('Встроенное распознавание речи недоступно. Выберите GLM, Groq или собственный API с поддержкой /audio/transcriptions.');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Запись звука недоступна в этом окружении.');
     recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) || '';
@@ -388,7 +436,7 @@ export function setupChat() {
     if (listenButton.classList.contains('recording')) return finishDictation();
     await startDictation();
   }, listenButton));
-  document.addEventListener('portalus-voice-call-toggle', () => action(async () => { if (voiceCallActive) stopVoiceCall(); else startVoiceCall(); }));
+  document.addEventListener('portalus-voice-call-toggle', () => action(async () => { if (voiceCallActive) stopVoiceCall(); else await startVoiceCall(); }));
   document.addEventListener('portalus-compact-image', event => {
     const result = event.detail || {}; const content = addMessage('assistant', result.text || 'Изображение создано.');
     if (result.imageDataUrl) { const image = document.createElement('img'); image.className = 'generated-image'; image.alt = 'Изображение, созданное Portalus'; image.loading = 'lazy'; image.src = result.imageDataUrl; content.append(image); }
