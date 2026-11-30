@@ -47,4 +47,6 @@ test('agent tool call parser rejects malformed arguments and caps tool calls', (
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0], { name: 'set_timer', args: { seconds: 30 } });
   assert.ok(AGENT_TOOLS.some(tool => tool.function.name === 'inspect_screen'));
+  assert.ok(AGENT_TOOLS.some(tool => tool.function.name === 'set_cursor_control'));
+  assert.ok(AGENT_TOOLS.some(tool => tool.function.name === 'click_cursor'));
 });

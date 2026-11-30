@@ -7,6 +7,10 @@ function parseCommand(input) {
   const text = input.trim().toLowerCase().replace(/^portalus[,:]?\s+/, '');
   const image = /^(?:сгенерируй|создай|нарисуй|сделай)\s+(?:мне\s+)?(?:изображение|картинку|рисунок)\s+(.+)$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
   if (image) return { type: 'image-generate', prompt: image[1].slice(0, 2000) };
+  const cursorOn = /^(?:включи|разреши|активируй)\s+управление курсором$/iu.test(text);
+  if (cursorOn) return { type: 'cursor-control', enabled: true };
+  const cursorOff = /^(?:выключи|запрети|останови)\s+управление курсором$/iu.test(text);
+  if (cursorOff) return { type: 'cursor-control', enabled: false };
   const screen = /^(?:посмотри|проанализируй|прочитай)\s+(?:мой\s+)?экран(?:\s+(.+))?$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
   if (screen) return { type: 'screen-read', question: (screen[1] || 'Что происходит на экране?').slice(0, 500) };
   if (/^(?:открой|запусти)\s+браузер$/.test(text)) return { type: 'browser' };

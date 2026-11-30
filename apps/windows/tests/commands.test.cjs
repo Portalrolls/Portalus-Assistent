@@ -21,3 +21,8 @@ test('screen inspection and saved game launches are recognized', () => {
     name: 'minecraft'
   });
 });
+
+test('cursor control can only be toggled with explicit phrases', () => {
+  assert.deepEqual(parseCommand('Включи управление курсором'), { type: 'cursor-control', enabled: true });
+  assert.deepEqual(parseCommand('Выключи управление курсором'), { type: 'cursor-control', enabled: false });
+});

@@ -163,6 +163,8 @@ const SCHEMAS = Object.freeze({
   'workspace.choose': value => object(value, []),
   'file.attach': value => object(value, []),
   'voice.call.state': value => { object(value, ['active', 'listening']); if (typeof value.active !== 'boolean' || typeof value.listening !== 'boolean') fail('Некорректное состояние голосового разговора.'); return value; },
+  'cursor.control.set': value => { object(value, ['enabled']); if (typeof value.enabled !== 'boolean') fail('Некорректное состояние управления курсором.'); return value; },
+  'cursor.perform': value => { object(value, ['action', 'x', 'y']); if (!['move', 'click'].includes(value.action) || !Number.isSafeInteger(value.x) || !Number.isSafeInteger(value.y) || value.x < 0 || value.y < 0 || value.x > 32767 || value.y > 32767) fail('Некорректные координаты указателя.'); return value; },
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
   'external.open': value => { object(value, ['url']); text(value.url, 2000); const u = new URL(value.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('Разрешены только HTTP(S) ссылки без credentials.'); return { url: u.href }; },

@@ -140,3 +140,12 @@ test('file attach and voice-call status IPC are schema-validated', () => {
   assert.ok(preload.includes("'file.attach'"));
   assert.ok(preload.includes("'voice.call.state'"));
 });
+
+test('cursor control requires explicit state and bounded coordinates', () => {
+  assert.deepEqual(validateRequest({ action: 'cursor.control.set', data: { enabled: true } }).data, { enabled: true });
+  assert.deepEqual(validateRequest({ action: 'cursor.perform', data: { action: 'move', x: 100, y: 200 } }).data, { action: 'move', x: 100, y: 200 });
+  assert.throws(() => validateRequest({ action: 'cursor.perform', data: { action: 'delete', x: 100, y: 200 } }));
+  assert.throws(() => validateRequest({ action: 'cursor.perform', data: { action: 'click', x: 40000, y: 10 } }));
+  assert.ok(scriptArgs('pointer').some(value => value.endsWith('pointer.ps1')));
+  assert.throws(() => scriptArgs('pointer', ['-Command', 'calc.exe']));
+});

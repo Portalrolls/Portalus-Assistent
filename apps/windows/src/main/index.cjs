@@ -32,6 +32,9 @@ let processBusy = false;
 let voiceBusy = false;
 let voiceCallActive = false;
 let voiceCallListening = false;
+let cursorControlActive = false;
+let lastScreenShotSize = null;
+let lastScreenShotAt = 0;
 let fileBusy = false;
 let screenBusy = false;
 let mediaBusy = false;
@@ -64,7 +67,7 @@ function snapshot() {
     : 'Активная медиасессия Windows не найдена.';
   const lanHost = lanAddress();
   return {
-    expanded, miniChatOpen, miniToolsOpen, voiceCallActive, voiceCallListening, prefs, platform: process.platform, packaged: app.isPackaged,
+    expanded, miniChatOpen, miniToolsOpen, voiceCallActive, voiceCallListening, cursorControlActive, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
     lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider), hasPollinationsKey: credentials.has('pollinations'),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
@@ -251,6 +254,17 @@ function checkedToolArgs(args, allowed) {
 async function executeAgentTool(call) {
   if (!call || typeof call.name !== 'string') throw new Error('Некорректный вызов инструмента.');
   switch (call.name) {
+    case 'set_cursor_control': {
+      const args = checkedToolArgs(call.args, ['enabled']);
+      if (typeof args.enabled !== 'boolean') throw new Error('Некорректное состояние управления курсором.');
+      return dispatch('cursor.control.set', { enabled: args.enabled });
+    }
+    case 'move_cursor':
+    case 'click_cursor': {
+      const args = checkedToolArgs(call.args, ['x', 'y']);
+      if (!Number.isSafeInteger(args.x) || !Number.isSafeInteger(args.y) || args.x < 0 || args.y < 0 || args.x > 32767 || args.y > 32767) throw new Error('Некорректные координаты курсора.');
+      return dispatch('cursor.perform', { action: call.name === 'click_cursor' ? 'click' : 'move', x: args.x, y: args.y });
+    }
     case 'launch_app': {
       const args = checkedToolArgs(call.args, ['id']);
       if (!APP_IDS.includes(args.id)) throw new Error('Разрешены только стандартные приложения Portalus.');
@@ -446,11 +460,32 @@ async function dispatch(action, data) {
         return { text: confirmed ? 'Поиск открыт в браузере Windows по умолчанию.' : 'Открытие поиска отменено.', command: true };
       }
       if (command?.type === 'screen-read') return dispatch('screen.capture', { question: command.question || data.text });
+      if (command?.type === 'cursor-control') return dispatch('cursor.control.set', { enabled: command.enabled });
       return runAgentChat(data.text);
+    }
+    case 'cursor.control.set': {
+      if (data.enabled && !cursorControlActive) {
+        const allowed = await confirmation('Управление курсором', 'Разрешить Portalus управлять курсором?', 'Пока режим включён, модель сможет перемещать курсор и нажимать левую кнопку мыши. Клавиатура не управляется. Некоторые игры и античиты могут блокировать или запрещать такое управление.', 'Разрешить');
+        if (!allowed) return { active: false, cancelled: true };
+      }
+      cursorControlActive = data.enabled;
+      tray?.setToolTip(cursorControlActive ? 'Portalus — управление курсором включено' : voiceCallActive ? (voiceCallListening ? 'Portalus — микрофон активен' : 'Portalus — голосовой ответ') : 'Portalus');
+      emitState(); return { active: cursorControlActive };
+    }
+    case 'cursor.perform': {
+      if (!cursorControlActive) throw new Error('Сначала включите управление курсором и подтвердите разрешение.');
+      if (!lastScreenShotSize || Date.now() - lastScreenShotAt > 120000) throw new Error('Сделайте свежий снимок экрана перед управлением курсором.');
+      const display = screen.getPrimaryDisplay().size;
+      const shot = lastScreenShotSize;
+      if (data.x >= shot.width || data.y >= shot.height) throw new Error('Координаты находятся за пределами последнего снимка.');
+      const x = Math.round(data.x * display.width / shot.width);
+      const y = Math.round(data.y * display.height / shot.height);
+      if (x < 0 || y < 0 || x >= display.width || y >= display.height) throw new Error('Координаты находятся за пределами основного экрана.');
+      return windows.pointer(data.action, x, y);
     }
     case 'voice.call.state': {
       voiceCallActive = data.active; voiceCallListening = data.listening;
-      tray?.setToolTip(voiceCallActive ? (voiceCallListening ? 'Portalus — микрофон активен' : 'Portalus — голосовой ответ') : 'Portalus');
+      tray?.setToolTip(cursorControlActive ? 'Portalus — управление курсором включено' : voiceCallActive ? (voiceCallListening ? 'Portalus — микрофон активен' : 'Portalus — голосовой ответ') : 'Portalus');
       emitState(); return { active: voiceCallActive, listening: voiceCallListening };
     }
     case 'voice.speak': {
@@ -479,9 +514,12 @@ async function dispatch(action, data) {
       if (!await confirmation('Снимок экрана', 'Разрешить Portalus один снимок экрана?', 'Снимок будет передан только на настроенный сервер модели для ответа на ваш вопрос. Файл не сохраняется и непрерывная запись не включается.', 'Сделать снимок')) return { cancelled: true };
       screenBusy = true;
       try {
-        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1600, height: 1000 }, fetchWindowIcons: false });
+        const display = screen.getPrimaryDisplay();
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.min(display.size.width, 1600), height: Math.min(display.size.height, 1000) }, fetchWindowIcons: false });
         const source = sources[0]; if (!source?.thumbnail || source.thumbnail.isEmpty()) throw new Error('Экран недоступен.');
-        return await ai.describeScreen(data.question, source.thumbnail.toPNG().toString('base64'));
+        lastScreenShotSize = source.thumbnail.getSize(); lastScreenShotAt = Date.now();
+        const visionQuestion = [data.question || 'Что сейчас видно на экране?', 'Основной экран: ' + display.size.width + 'x' + display.size.height + ' пикселей.', 'Снимок: ' + lastScreenShotSize.width + 'x' + lastScreenShotSize.height + ' пикселей.', 'Если нужны координаты, указывай их в пикселях снимка, от левого верхнего угла.'].join(String.fromCharCode(10));
+        return await ai.describeScreen(visionQuestion, source.thumbnail.toPNG().toString('base64'));
       } finally { screenBusy = false; }
     }
     case 'image.generate': return ai.image(data.prompt);

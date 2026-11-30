@@ -6,7 +6,7 @@ const { ChordDetector } = require('../shared/chord.cjs');
 const { APP_IDS } = require('../shared/security.cjs');
 const SYSTEM_NAMES = new Set(['system', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass', 'winlogon', 'svchost', 'dwm', 'memory compression', 'secure system']);
 const FOLDER_NAMES = Object.freeze({ downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', music: 'Music' });
-const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord', 'media']);
+const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord', 'media', 'pointer']);
 function systemPaths(root = process.env.SystemRoot || 'C:\\Windows') {
   return {
     powershell: path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
@@ -36,6 +36,11 @@ class WindowsAdapter {
       child.stdin.on('error', () => {});
       child.stdin.end(input ? JSON.stringify(input) : '');
     });
+  }
+  pointer(action, x, y) {
+    this.requireWindows();
+    if (!['move', 'click'].includes(action) || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x > 32767 || y > 32767) throw new Error('Некорректные координаты указателя.');
+    return this.run('pointer', [], { action, x, y }, 5000);
   }
   async listProcesses(protectedPids = []) {
     const rows = await this.run('processes');
