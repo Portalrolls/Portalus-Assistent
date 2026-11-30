@@ -47,7 +47,7 @@ let dockTickTimer = null;
 const DOCK_DELAY_MS = 5000;
 let media = { available: false, title: '', artist: '', album: '', playing: false, positionSeconds: 0, durationSeconds: 0, source: '' };
 const windows = new WindowsAdapter();
-const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get(prefs.apiProvider) }));
+const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get(prefs.apiProvider), pollinationsApiKey: credentials.get('pollinations') }));
 const workspace = new Workspace();
 const reminders = new Reminders(item => {
   lastReminder = item;
@@ -64,7 +64,7 @@ function snapshot() {
   return {
     expanded, miniChatOpen, miniToolsOpen, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
-    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider),
+    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider), hasPollinationsKey: credentials.has('pollinations'),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
     weather: weatherService.cached(),
     capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
@@ -346,6 +346,11 @@ async function dispatch(action, data) {
         for (const id of ids) await windows.launch(id, shell);
         return { text: 'Рабочий набор запущен.', command: true };
       }
+      if (command?.type === 'image-generate') {
+        if (!await confirmation('Генерация изображения', 'Отправить описание в генератор изображений?', 'Промпт будет передан выбранному сервису ' + prefs.imageProvider + '.', 'Создать')) return { text: 'Генерация отменена.', command: true };
+        const generated = await ai.image(command.prompt);
+        return { text: 'Готово — изображение создано через ' + (prefs.imageProvider === 'pollinations' ? 'Pollinations AI' : 'Automatic1111') + '.', imageDataUrl: generated.dataUrl, command: true };
+      }
       if (command?.type === 'timer') { reminders.addTimer(command.seconds, 'Таймер'); emitState(); return { text: 'Таймер установлен.', command: true }; }
       if (command?.type === 'settings') return { text: 'Открываю настройки Portalus.', navigate: 'settings', command: true };
       if (command?.type === 'clear') { ai.clear(); return { text: 'История очищена.', clear: true, command: true }; }
@@ -365,7 +370,7 @@ async function dispatch(action, data) {
       // the configured OpenAI-compatible provider. Audio is never stored on disk.
       if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
       voiceBusy = true;
-      try { return { text: await OpenAICompat.transcribe({ ...prefs, apiKey: credentials.get() }, data.audio, data.mime) }; }
+      try { return { text: await OpenAICompat.transcribe({ ...prefs, apiKey: credentials.get(prefs.apiProvider) }, data.audio, data.mime) }; }
       finally { voiceBusy = false; }
     }
     case 'voice.listen': {

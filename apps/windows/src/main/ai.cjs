@@ -154,13 +154,30 @@ class LocalAI {
     if (this.imageBusy) throw new Error('Изображение уже генерируется.');
     this.imageBusy = true;
     try {
-      const base = endpoint(this.getPrefs().imageEndpoint, true);
+      const config = this.getPrefs();
+      if (config.imageProvider === 'pollinations') {
+        if (!config.pollinationsApiKey) throw new Error('Добавьте отдельный Pollinations API-ключ в настройках изображений.');
+        const url = 'https://gen.pollinations.ai/image/' + encodeURIComponent(prompt.slice(0, 2000)) + '?model=black-forest-labs%2Fflux.1-schnell&width=1024&height=1024&nologo=true&private=true&safe=true';
+        const response = await fetch(url, { method: 'GET', headers: { Authorization: 'Bearer ' + config.pollinationsApiKey }, redirect: 'error', signal: AbortSignal.timeout(240000) });
+        if (!response.ok) {
+          const detail = (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 180);
+          throw new Error('Pollinations вернул HTTP ' + response.status + (detail ? ': ' + detail : ''));
+        }
+        const type = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('Pollinations вернул неподдерживаемый формат изображения.');
+        const length = Number(response.headers.get('content-length') || 0);
+        if (length > 20 * 1024 * 1024) throw new Error('Изображение превышает лимит 20 МБ.');
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (!buffer.length || buffer.length > 20 * 1024 * 1024) throw new Error('Изображение пустое или превышает лимит 20 МБ.');
+        return { dataUrl: 'data:' + type + ';base64,' + buffer.toString('base64') };
+      }
+      const base = endpoint(config.imageEndpoint, true);
       const result = await boundedJson(base + '/sdapi/v1/txt2img', { method: 'POST', body: JSON.stringify({ prompt, steps: 20, width: 512, height: 512, batch_size: 1, n_iter: 1, save_images: false, send_images: true }) }, 20 * 1024 * 1024, 240000);
       if (!Array.isArray(result.images) || !result.images[0]) throw new Error('Генератор не вернул изображение.');
       return { dataUrl: safeImage(result.images[0]) };
     } catch (error) {
-      if (error.message.startsWith('Сервер') || error.message.startsWith('Генератор')) throw error;
-      throw new Error('Automatic1111 недоступен или вернул неподдерживаемое изображение. Нужен локальный сервер с --api.');
+      if (error.message.startsWith('Сервер') || error.message.startsWith('Генератор') || error.message.startsWith('Pollinations') || error.message.startsWith('Добавьте') || error.message.startsWith('Изображение')) throw error;
+      throw new Error('Генератор изображений недоступен: ' + String(error.message || 'неизвестная ошибка').slice(0, 180));
     } finally { this.imageBusy = false; }
   }
   async describeScreen(question, imageBase64) {

@@ -2,7 +2,7 @@
 const { safeStorage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const PROVIDERS = new Set(['glm', 'openrouter', 'groq', 'deepseek', 'siliconflow', 'together', 'cerebras', 'mistral', 'custom']);
+const PROVIDERS = new Set(['glm', 'openrouter', 'groq', 'deepseek', 'siliconflow', 'together', 'cerebras', 'mistral', 'custom', 'pollinations']);
 const cache = new Map();
 let loaded = false;
 function normalizeProvider(value = 'glm') {

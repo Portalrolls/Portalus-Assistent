@@ -5,6 +5,8 @@ const folders = Object.freeze({ 'загрузки': 'downloads', 'downloads': 'd
 function parseCommand(input) {
   if (typeof input !== 'string') return null;
   const text = input.trim().toLowerCase().replace(/^portalus[,:]?\s+/, '');
+  const image = /^(?:сгенерируй|создай|нарисуй|сделай)\s+(?:мне\s+)?(?:изображение|картинку|рисунок)\s+(.+)$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (image) return { type: 'image-generate', prompt: image[1].slice(0, 2000) };
   if (/^(?:открой|запусти)\s+браузер$/.test(text)) return { type: 'browser' };
   if (/^(?:прочитай|проанализируй|посмотри)\s+(?:текущую\s+)?(?:страницу|сайт)$/.test(text)) return { type: 'browser-read', question: '' };
   const tab = /^(?:открой|запусти)\s+(?:вкладку|сайт)\s+(https:\/\/[^\s]+)$/i.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));

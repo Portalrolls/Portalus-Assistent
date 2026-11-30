@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChordDetector } = require('../src/shared/chord.cjs');
-const { endpoint, apiEndpoint, validateRequest, prefs, API_PROVIDERS } = require('../src/shared/security.cjs');
+const { endpoint, apiEndpoint, validateRequest, prefs, API_PROVIDERS, KEY_PROVIDERS } = require('../src/shared/security.cjs');
 const { scriptArgs } = require('../src/main/windows.cjs');
 
 test('F8+G triggers only on overlapping fresh hold and release', () => {
@@ -111,4 +111,13 @@ test('API provider presets use unique ids and valid HTTPS endpoints', () => {
   }
   assert.equal(prefs({ ...require('../src/shared/security.cjs').DEFAULT_PREFS, apiProvider: 'deepseek' }).apiProvider, 'deepseek');
   assert.throws(() => prefs({ ...require('../src/shared/security.cjs').DEFAULT_PREFS, apiProvider: 'unknown' }));
+});
+
+test('Pollinations is a separately allowed encrypted key slot and image provider', () => {
+  const base = require('../src/shared/security.cjs').DEFAULT_PREFS;
+  assert.equal(prefs({ ...base, imageProvider: 'pollinations' }).imageProvider, 'pollinations');
+  assert.equal(prefs({ ...base, imageProvider: 'automatic1111' }).imageProvider, 'automatic1111');
+  assert.throws(() => prefs({ ...base, imageProvider: 'unknown' }));
+  assert.ok(KEY_PROVIDERS.has('pollinations'));
+  assert.equal(validateRequest({ action: 'api.key.set', data: { key: 'pollinations-secret-key', providerId: 'pollinations' } }).data.providerId, 'pollinations');
 });

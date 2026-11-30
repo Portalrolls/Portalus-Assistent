@@ -270,7 +270,10 @@ export function setupChat() {
       const result = await api('chat.send', { text });
       if (epoch !== chatEpoch) return;
       if (result.clear) { resetMessages(); addMessage('assistant', result.text); }
-      else pending.textContent = result.text;
+      else if (result.imageDataUrl) {
+        pending.textContent = result.text || 'Изображение создано.';
+        const image = document.createElement('img'); image.className = 'generated-image'; image.alt = 'Изображение, созданное Portalus'; image.loading = 'lazy'; image.src = result.imageDataUrl; pending.append(image);
+      } else pending.textContent = result.text;
       compactSay(result.text);
       if (result.navigate) selectTab(result.navigate);
       if (getState().prefs.speakReplies && window.speechSynthesis) action(() => speakText(result.text.slice(0, 8000)));
@@ -381,6 +384,10 @@ export function setupChat() {
     await startDictation();
   }, listenButton));
   document.addEventListener('portalus-voice-call-toggle', () => action(async () => { if (voiceCallActive) stopVoiceCall(); else startVoiceCall(); }));
+  document.addEventListener('portalus-compact-image', event => {
+    const result = event.detail || {}; const content = addMessage('assistant', result.text || 'Изображение создано.');
+    if (result.imageDataUrl) { const image = document.createElement('img'); image.className = 'generated-image'; image.alt = 'Изображение, созданное Portalus'; image.loading = 'lazy'; image.src = result.imageDataUrl; content.append(image); }
+  });
   document.addEventListener('portalus-state', event => {
     const backend = event.detail.prefs.provider + '|' + event.detail.prefs.ollamaEndpoint + '|' + event.detail.prefs.apiEndpoint + '|' + event.detail.prefs.model;
     if (lastBackend && lastBackend !== backend) resetMessages();

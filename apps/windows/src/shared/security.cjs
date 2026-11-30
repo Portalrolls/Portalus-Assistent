@@ -15,6 +15,7 @@ const API_PROVIDERS = Object.freeze({
   mistral: Object.freeze({ endpoint: 'https://api.mistral.ai/v1', models: ['mistral-small-latest', 'mistral-large-latest', 'codestral-latest'], transcriptionModels: [] }),
   custom: Object.freeze({ endpoint: '', models: [], transcriptionModels: ['whisper-1'] })
 });
+const KEY_PROVIDERS = new Set([...Object.keys(API_PROVIDERS), 'pollinations']);
 
 const MOTIONS = Object.freeze(['springy', 'standard', 'calm']);
 const DEFAULT_PREFS = Object.freeze({
@@ -26,7 +27,7 @@ const DEFAULT_PREFS = Object.freeze({
   ollamaEndpoint: 'http://127.0.0.1:11434',
   apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
   model: '',
-  imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
+  imageProvider: 'pollinations', imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
   memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
 });
 
@@ -113,6 +114,7 @@ function prefs(value) {
   if (!Object.hasOwn(API_PROVIDERS, next.apiProvider)) fail('Неизвестный API-сервис.');
   next.ollamaEndpoint = endpoint(next.ollamaEndpoint);
   next.apiEndpoint = apiEndpoint(next.apiEndpoint);
+  if (!['pollinations', 'automatic1111'].includes(next.imageProvider)) fail('Неизвестный генератор изображений.');
   next.imageEndpoint = endpoint(next.imageEndpoint, true);
   text(next.model, 120, 0);
   if (/[\r\n]/.test(next.model)) fail('Некорректное имя модели.');
@@ -156,7 +158,7 @@ const SCHEMAS = Object.freeze({
   },
   'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
-  'api.key.set': value => { object(value, ['key', 'providerId']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); if (value.providerId !== undefined && !Object.hasOwn(API_PROVIDERS, value.providerId)) fail('Неизвестный API-сервис.'); return value.providerId === undefined ? { key } : { key, providerId: value.providerId }; },
+  'api.key.set': value => { object(value, ['key', 'providerId']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); if (value.providerId !== undefined && !KEY_PROVIDERS.has(value.providerId)) fail('Неизвестный API-сервис.'); return value.providerId === undefined ? { key } : { key, providerId: value.providerId }; },
   'api.key.clear': value => { object(value, ['providerId']); if (value.providerId !== undefined && !Object.hasOwn(API_PROVIDERS, value.providerId)) fail('Неизвестный API-сервис.'); return value; },
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
@@ -170,4 +172,4 @@ function validateRequest(request) {
   if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
   return { action: request.action, data: SCHEMAS[request.action](request.data) };
 }
-module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, cityName, prefs, validateRequest, PROVIDERS, API_PROVIDERS };
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, cityName, prefs, validateRequest, PROVIDERS, API_PROVIDERS, KEY_PROVIDERS };

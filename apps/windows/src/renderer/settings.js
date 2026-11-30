@@ -17,7 +17,7 @@ function setModels(list, selected) {
   document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
 
-const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#api-provider', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
+const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#api-provider', '#image-provider', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
 
 function isProtected(input) {
   // Being edited right now, or holding unsaved changes: leave it alone.
@@ -34,6 +34,9 @@ export function syncSettings(prefs) {
     const input = $('#' + id); if (input && !isProtected(input)) input.checked = value;
   }
   if ($('#api-provider') && !isProtected($('#api-provider'))) $('#api-provider').value = prefs.apiProvider || 'glm';
+  if ($('#image-provider') && !isProtected($('#image-provider'))) $('#image-provider').value = prefs.imageProvider || 'pollinations';
+  $('#pollinations-settings').hidden = (prefs.imageProvider || 'pollinations') !== 'pollinations';
+  $('#automatic1111-settings').hidden = (prefs.imageProvider || 'pollinations') !== 'automatic1111';
   for (const [id, value] of [['motion', prefs.motion], ['shortcut', prefs.shortcut], ['ollama-endpoint', prefs.ollamaEndpoint],
     ['api-endpoint', prefs.apiEndpoint], ['image-endpoint', prefs.imageEndpoint], ['model', prefs.model]]) {
     const input = $('#' + id); if (input && !isProtected(input)) input.value = value;
@@ -59,6 +62,7 @@ function readSettings() {
     autostart: $('#autostart').checked, autoHide: $('#auto-hide').checked, shortcut: $('#shortcut').value,
     provider: provider ? provider.value : prefs.provider || 'ollama',
     apiProvider: $('#api-provider').value || prefs.apiProvider || 'glm',
+    imageProvider: $('#image-provider').value || prefs.imageProvider || 'pollinations',
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
     model: $('#model').value,
     imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
@@ -120,6 +124,14 @@ export function setupSettings() {
     }, button);
   });
   $('#api-key').addEventListener('change', () => submitApiKey($('#api-key')));
+  $('#pollinations-key').addEventListener('change', () => action(async () => {
+    const key = $('#pollinations-key').value.trim(); if (!key) return;
+    await api('api.key.set', { key, providerId: 'pollinations' });
+    $('#pollinations-key').value = ''; const state = await api('state'); applyState(state); toast('Pollinations API-ключ сохранён.');
+  }, $('#pollinations-key')));
+  $('#pollinations-key-clear').addEventListener('click', () => action(async () => {
+    await api('api.key.clear', { providerId: 'pollinations' }); const state = await api('state'); applyState(state); toast('Pollinations API-ключ удалён.');
+  }, $('#pollinations-key-clear')));
   $('#api-key-clear').addEventListener('click', () => action(async () => {
     await api('api.key.clear');
     $('#api-key').value = '';
@@ -147,9 +159,14 @@ export function setupSettings() {
       const onChange = () => {
         dirty.add(input);
         applyTheme(readSettings());
+        if (input.id === 'image-provider') {
+          $('#pollinations-settings').hidden = input.value !== 'pollinations';
+          $('#automatic1111-settings').hidden = input.value !== 'automatic1111';
+        }
         if (input.id === 'api-provider') {
           const preset = API_PROVIDER_PRESETS[input.value];
           if (preset?.endpoint) { $('#api-endpoint').value = preset.endpoint; dirty.add($('#api-endpoint')); }
+          $('#model').value = ''; dirty.add($('#model'));
         }
         if (input.name === 'provider') {
           $('#provider-ollama').hidden = input.value !== 'ollama';

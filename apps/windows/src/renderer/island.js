@@ -60,7 +60,9 @@ export function setupIsland() {
     event.preventDefault(); const text = compactInput.value.trim(); if (!text || compactBusy) return;
     compactBusy = true; compactInput.value = ''; setMood('🤔', 'Думаю…'); $('#compact-send').disabled = true;
     try {
-      const result = await api('chat.send', { text }); setMood('😊', result.text || 'Готово');
+      const result = await api('chat.send', { text });
+      if (result.imageDataUrl) { await api('toggle'); document.dispatchEvent(new CustomEvent('portalus-compact-image', { detail: result })); }
+      setMood(result.imageDataUrl ? '🎨' : '😊', result.text || 'Готово');
       document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text: result.text } }));
     } catch (error) { setMood('😕', error.message); toast(error.message, 'error'); }
     finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); }
