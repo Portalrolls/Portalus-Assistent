@@ -14,12 +14,10 @@ function setModels(list, selected, visionSelected = '') {
   const names = [...new Set([...list, ...(selected ? [selected] : [])])];
   names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; select.append(option); });
   select.value = selected;
-  const vision = $('#vision-model');
-  if (vision) {
-    vision.replaceChildren();
-    const automatic = document.createElement('option'); automatic.value = ''; automatic.textContent = 'Использовать модель чата'; vision.append(automatic);
-    names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; vision.append(option); });
-    vision.value = visionSelected || '';
+  const visionOptions = $('#vision-model-options');
+  if (visionOptions) {
+    visionOptions.replaceChildren();
+    names.forEach(name => { const option = document.createElement('option'); option.value = name; visionOptions.append(option); });
   }
   document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
