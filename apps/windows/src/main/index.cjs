@@ -503,7 +503,8 @@ async function dispatch(action, data) {
       try {
         const display = screen.getPrimaryDisplay();
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.min(display.size.width, 1600), height: Math.min(display.size.height, 1000) }, fetchWindowIcons: false });
-        const source = sources[0]; if (!source?.thumbnail || source.thumbnail.isEmpty()) throw new Error('Экран недоступен.');
+        const source = sources.find(item => String(item.display_id) === String(display.id)) || sources[0];
+        if (!source?.thumbnail || source.thumbnail.isEmpty()) throw new Error('Основной экран недоступен.');
         lastScreenShotSize = source.thumbnail.getSize(); lastScreenShotAt = Date.now();
         const visionQuestion = [data.question || 'Что сейчас видно на экране?', 'Основной экран: ' + display.size.width + 'x' + display.size.height + ' пикселей.', 'Снимок: ' + lastScreenShotSize.width + 'x' + lastScreenShotSize.height + ' пикселей.', 'Если нужны координаты, указывай их в пикселях снимка, от левого верхнего угла.'].join(String.fromCharCode(10));
         return await ai.describeScreen(visionQuestion, source.thumbnail.toPNG().toString('base64'));
