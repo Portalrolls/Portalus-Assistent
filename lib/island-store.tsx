@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { native, unavailable, noPermissions, type Capabilities, type Permissions } from './native-bridge';
 import { remainingSeconds, nextAlarm } from './island-core';
 import type { ChatMessage } from './local-ai';
+import { normalizeAssistantMemory, type AssistantMemory } from './assistant-memory';
 
 export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; provider: 'ollama' | 'api'; endpoint: string; apiEndpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
 const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'glass', provider: 'ollama', endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
@@ -20,11 +21,13 @@ interface Store {
   startTimer(seconds: number): Promise<void>; pauseTimer(): Promise<void>; resetTimer(): Promise<void>;
   scheduleAlarm(time: string): Promise<void>; removeAlarm(): Promise<void>; alarm: string;
   apiKey: string; updateApiKey(key: string): void;
+  memory: AssistantMemory; updateMemory(value: unknown): void;
   messages: ChatMessage[]; setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
 }
 const Context = createContext<Store | null>(null);
 const KEY = 'portalus.preferences.v1';
 const KEY_API = 'portalus.apikey.v1';
+const KEY_MEMORY = 'portalus.memory.v1';
 export function IslandProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState(defaults); const [loaded, setLoaded] = useState(false);
   const [capabilities, setCapabilities] = useState(unavailable); const [permissions, setPermissions] = useState(noPermissions);
@@ -32,6 +35,8 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
   const [deadline, setDeadline] = useState<number | null>(null); const [paused, setPaused] = useState(0);
   const [alarm, setAlarm] = useState(''); const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [apiKey, setApiKey] = useState('');
+  const [memory, setMemory] = useState<AssistantMemory>(() => normalizeAssistantMemory(null));
+  const [memoryLoaded, setMemoryLoaded] = useState(false);
   const timerId = useRef<string | null>(null); const alarmId = useRef<string | null>(null); const generation = useRef(0);
   const seconds = remainingSeconds(deadline, paused, now);
   async function refreshNative() {
@@ -55,6 +60,11 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
         } catch { notify('Настройки повреждены; использованы безопасные значения.'); }
       }
     }).finally(() => setLoaded(true));
+    AsyncStorage.getItem(KEY_MEMORY).then(raw => {
+      if (!raw) return;
+      try { setMemory(normalizeAssistantMemory(JSON.parse(raw))); }
+      catch { notify('Память повреждена; загружена пустая память.'); }
+    }).catch(() => notify('Не удалось загрузить память.')).finally(() => setMemoryLoaded(true));
     void refreshNative();
     AccessibilityInfo.isReduceMotionEnabled().then(enabled => { if (enabled) setSettings(s => ({ ...s, reduceMotion: true })); });
     const sub = AppState.addEventListener('change', state => { if (state === 'active') { setNow(Date.now()); void refreshNative(); } });
@@ -71,6 +81,10 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     if (Platform.OS === 'web') return;
     SecureStore.getItemAsync(KEY_API).then(value => { if (value) setApiKey(value); }).catch(() => {});
   }, []);
+  useEffect(() => {
+    if (!memoryLoaded) return;
+    AsyncStorage.setItem(KEY_MEMORY, JSON.stringify(memory)).catch(() => notify('Не удалось сохранить память.'));
+  }, [memory, memoryLoaded]);
   useEffect(() => {
     if (!loaded) return;
     AsyncStorage.setItem(KEY, JSON.stringify(settings)).catch(() => notify('Не удалось сохранить настройки.'));
@@ -115,6 +129,6 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     } catch (error) { notify(error instanceof Error ? error.message : 'Не удалось создать будильник.'); }
   }
   async function removeAlarm() { if (alarmId.current) await Notifications.cancelScheduledNotificationAsync(alarmId.current); alarmId.current = null; setAlarm(''); }
-  return <Context.Provider value={{ settings, updateSettings: patch => setSettings(s => ({ ...s, ...patch })), colors: palette(settings), capabilities, permissions, refreshNative, notice, notify, now, seconds, running: deadline !== null, startTimer, pauseTimer, resetTimer, scheduleAlarm, removeAlarm, alarm, apiKey, updateApiKey, messages, setMessages }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ settings, updateSettings: patch => setSettings(s => ({ ...s, ...patch })), colors: palette(settings), capabilities, permissions, refreshNative, notice, notify, now, seconds, running: deadline !== null, startTimer, pauseTimer, resetTimer, scheduleAlarm, removeAlarm, alarm, apiKey, updateApiKey, memory, updateMemory: value => setMemory(normalizeAssistantMemory(value)), messages, setMessages }}>{children}</Context.Provider>;
 }
 export function useIsland(): Store { const value = useContext(Context); if (!value) throw new Error('IslandProvider required'); return value; }

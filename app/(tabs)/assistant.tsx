@@ -8,7 +8,7 @@ import { chat, chatApi, generateImage, type ChatMessage } from '@/lib/local-ai';
 import { native, nativeExplanation } from '@/lib/native-bridge';
 
 export default function AssistantScreen() {
-  const { colors, settings, messages, setMessages, notify, startTimer, capabilities, apiKey } = useIsland();
+  const { colors, settings, messages, setMessages, notify, startTimer, capabilities, apiKey, memory } = useIsland();
   const [input, setInput] = useState(''); const [busy, setBusy] = useState(false); const sending = useRef(false);
   const [imageMode, setImageMode] = useState(false); const [listening, setListening] = useState(false);
   const [pendingApp, setPendingApp] = useState<AppName | null>(null);
@@ -46,8 +46,8 @@ export default function AssistantScreen() {
           await Linking.openURL(`https://www.google.com/search?q=${encodeURIComponent(command.query)}`); append({ role: 'assistant', content: 'Поиск открыт в вашем браузере. Я не читаю результаты автоматически.' });
         } else {
           const answer = settings.provider === 'api'
-            ? await chatApi(settings.apiEndpoint, apiKey, settings.model, history)
-            : await chat(settings.endpoint, settings.model, history);
+            ? await chatApi(settings.apiEndpoint, apiKey, settings.model, history, settings.memoryInCloud ? memory : undefined)
+            : await chat(settings.endpoint, settings.model, history, memory);
           append({ role: 'assistant', content: answer });
           if (settings.voice && native) await native.speak(answer.slice(0, 4000));
         }
