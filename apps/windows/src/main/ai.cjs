@@ -158,6 +158,7 @@ class LocalAI {
       const history = [...generationHistory.slice(-20), { role: 'user', content: text }];
       let reply;
       let toolCalls = [];
+      if (!config.model) throw new Error('Выберите vision-модель или основную модель в настройках.');
       if (config.provider === 'openai') {
         const result = await OpenAICompat.chat(config, [{ role: 'system', content: system }, ...history], 2048, 180000, AGENT_TOOLS);
         if (typeof result === 'string') reply = result.slice(0, 20000);
@@ -221,7 +222,8 @@ class LocalAI {
   }
   async describeScreen(question, imageBase64) {
     if (this.chatBusy) throw new Error('Дождитесь текущего ответа.');
-    const config = this.getPrefs();
+    const prefs = this.getPrefs();
+    const config = { ...prefs, model: prefs.visionModel || prefs.model };
     if (typeof imageBase64 !== 'string' || imageBase64.length > 12 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) throw new Error('Снимок экрана отклонён.');
     this.chatBusy = true;
     try {

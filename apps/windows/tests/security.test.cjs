@@ -157,3 +157,10 @@ test('legacy Windows SAPI actions are no longer exposed', () => {
   assert.ok(!preload.includes("'voice.speak'"));
   assert.ok(!preload.includes("'voice.listen'"));
 });
+
+test('settings accept an optional vision model and reject multiline IDs', () => {
+  const defaults = require('../src/shared/security.cjs').DEFAULT_PREFS;
+  const valid = validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'qwen/qwen2.5-vl-72b-instruct' } });
+  assert.equal(valid.data.visionModel, 'qwen/qwen2.5-vl-72b-instruct');
+  assert.throws(() => validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'model\\nother' } }));
+});

@@ -8,16 +8,23 @@ const dirty = new Set();
 let saveTimer = null;
 let saving = false;
 
-function setModels(list, selected) {
+function setModels(list, selected, visionSelected = '') {
   const select = $('#model'); select.replaceChildren();
   const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Не выбрана'; select.append(empty);
   const names = [...new Set([...list, ...(selected ? [selected] : [])])];
   names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; select.append(option); });
   select.value = selected;
+  const vision = $('#vision-model');
+  if (vision) {
+    vision.replaceChildren();
+    const automatic = document.createElement('option'); automatic.value = ''; automatic.textContent = 'Использовать модель чата'; vision.append(automatic);
+    names.forEach(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; vision.append(option); });
+    vision.value = visionSelected || '';
+  }
   document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
 
-const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#api-provider', '#image-provider', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
+const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#api-provider', '#image-provider', '#image-endpoint', '#model', '#vision-model', '#speak-replies', '#weather-city-input'];
 
 function isProtected(input) {
   // Being edited right now, or holding unsaved changes: leave it alone.
@@ -38,14 +45,14 @@ export function syncSettings(prefs) {
   $('#pollinations-settings').hidden = (prefs.imageProvider || 'pollinations') !== 'pollinations';
   $('#automatic1111-settings').hidden = (prefs.imageProvider || 'pollinations') !== 'automatic1111';
   for (const [id, value] of [['motion', prefs.motion], ['shortcut', prefs.shortcut], ['ollama-endpoint', prefs.ollamaEndpoint],
-    ['api-endpoint', prefs.apiEndpoint], ['image-endpoint', prefs.imageEndpoint], ['model', prefs.model]]) {
+    ['api-endpoint', prefs.apiEndpoint], ['image-endpoint', prefs.imageEndpoint], ['model', prefs.model], ['vision-model', prefs.visionModel || '']]) {
     const input = $('#' + id); if (input && !isProtected(input)) input.value = value;
   }
   const city = $('#weather-city-input');
   if (!city.value && !isProtected(city)) city.value = prefs.weatherCity;
   $('#provider-ollama').hidden = prefs.provider !== 'ollama';
   $('#provider-api').hidden = prefs.provider !== 'openai';
-  setModels(models, prefs.model);
+  setModels(models, prefs.model, prefs.visionModel || '');
 }
 
 function readSettings() {
@@ -64,7 +71,7 @@ function readSettings() {
     apiProvider: $('#api-provider').value || prefs.apiProvider || 'glm',
     imageProvider: $('#image-provider').value || prefs.imageProvider || 'pollinations',
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
-    model: $('#model').value,
+    model: $('#model').value, visionModel: $('#vision-model')?.value || '',
     imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
     memory: prefs.memory || { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
   };
@@ -74,7 +81,7 @@ export async function checkConnection() {
   try {
     models = await api('ollama.models');
     const selected = getState().prefs.model;
-    setModels(models, selected);
+    setModels(models, selected, getState().prefs.visionModel || '');
     setConnection(true, models.length ? models.length + ' доступных моделей' + (selected ? ' · ' + selected : ' · выберите модель в настройках') : 'Сервер работает, но моделей нет.');
     $('#models-status').textContent = models.length ? 'Найдено моделей: ' + models.length : 'Моделей нет. Для Ollama скачайте модель вручную, для API проверьте ключ и адрес.';
     return models;

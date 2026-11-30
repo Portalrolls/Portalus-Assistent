@@ -26,7 +26,7 @@ const DEFAULT_PREFS = Object.freeze({
   provider: 'ollama', apiProvider: 'glm',
   ollamaEndpoint: 'http://127.0.0.1:11434',
   apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
-  model: '',
+  model: '', visionModel: '',
   imageProvider: 'pollinations', imageEndpoint: 'http://127.0.0.1:7860', speakReplies: false,
   memory: { recentApps: [], recentUrls: [], favoriteTracks: [], aliases: {} }
 });
