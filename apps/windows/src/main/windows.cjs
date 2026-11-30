@@ -29,7 +29,7 @@ class WindowsAdapter {
     return new Promise((resolve, reject) => {
       const child = execFile(this.paths.powershell, scriptArgs(name, args), { windowsHide: true, encoding: 'utf8', timeout, maxBuffer: 2 * 1024 * 1024 }, (error, stdout) => {
         this.helpers.delete(child);
-        if (error) return reject(new Error(name === 'listen' ? 'Windows не распознала речь. Проверьте микрофон и установленный язык распознавания.' : name === 'speak' ? 'SAPI недоступен. Проверьте установленные голоса Windows.' : 'Windows отказала в операции. Процесс мог исчезнуть или требовать недоступных прав.'));
+        if (error) return reject(new Error('Windows отказала в операции. Процесс мог завершиться или требовать недоступных прав.'));
         try { resolve(JSON.parse(stdout.replace(/^\uFEFF/, '').trim())); } catch { reject(new Error('Некорректный ответ системного адаптера.')); }
       });
       this.helpers.add(child);

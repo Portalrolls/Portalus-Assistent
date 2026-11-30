@@ -164,3 +164,8 @@ test('settings accept an optional vision model and reject multiline IDs', () => 
   assert.equal(valid.data.visionModel, 'qwen/qwen2.5-vl-72b-instruct');
   assert.throws(() => validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'model' + String.fromCharCode(10) + 'other' } }));
 });
+
+test('Windows adapter no longer contains legacy SAPI speech paths', () => {
+  const source = readFileSync(path.join(__dirname, '../src/main/windows.cjs'), 'utf8');
+  assert.ok(!source.includes('SAPI'));
+});
