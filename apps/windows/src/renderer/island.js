@@ -106,22 +106,25 @@ export function setupIsland() {
   $('#open-sound-settings').title = 'Открыть параметры Windows';
 
   document.addEventListener('portalus-state', event => {
-    const { expanded, miniChatOpen, miniToolsOpen, reminders, capabilities, media, chatBusy } = event.detail;
+    const { expanded, miniChatOpen, miniToolsOpen, reminders, capabilities, media, chatBusy, cursorControlActive, voiceCallActive, voiceCallListening } = event.detail;
     const changed = compact.getAttribute('aria-expanded') !== String(expanded);
     compact.setAttribute('aria-expanded', String(expanded));
     compact.classList.toggle('mini-chat', Boolean(miniChatOpen));
     compactForm.hidden = !miniChatOpen;
     $('#compact-tools').hidden = !miniToolsOpen;
-    if (chatBusy) setMood('🤔', 'Думаю…');
+    if (cursorControlActive) setMood('🖱️', 'Управление курсором включено');
+    else if (voiceCallActive) setMood(voiceCallListening ? '🎧' : '🤖', voiceCallListening ? 'Слушаю вас…' : 'Отвечаю…');
+    else if (chatBusy) setMood('🤔', 'Думаю…');
     if (changed && document.hasFocus()) (expanded ? $('#collapse') : compact).focus({ preventScroll: true });
     voice.disabled = !capabilities.voice;
     activeTimer = reminders.reduce((soonest, row) => row.kind === 'timer' && (!soonest || row.dueAt < soonest.dueAt) ? row : soonest, null);
     latestMedia = media || null;
-    if (!chatBusy && !miniChatOpen) setMood('🙂', greetingForTime());
+    if (!cursorControlActive && !voiceCallActive && !chatBusy && !miniChatOpen) setMood('🙂', greetingForTime());
     refreshCompact(latestMedia);
   });
   document.addEventListener('portalus-voice-state', event => {
     const active = Boolean(event.detail?.active);
+    if (getState()?.cursorControlActive) { setMood('🖱️', 'Управление курсором включено'); return; }
     setMood(active ? (event.detail?.listening ? '🎧' : '🤖') : '🙂', active ? (event.detail?.listening ? 'Слушаю вас…' : 'Отвечаю…') : greetingForTime());
     $('#compact-voice').textContent = active ? 'Завершить разговор' : 'Голосовой разговор';
   });
