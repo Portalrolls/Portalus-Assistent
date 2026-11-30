@@ -6,10 +6,16 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Shader
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
@@ -48,6 +54,9 @@ internal class PortalusIslandView(
   private var muted = Color.LTGRAY
   private var accent = Color.WHITE
   private var raised = Color.rgb(26, 26, 31)
+  private var glass = true
+  private var darkGlass = true
+  private var colorGlass = false
   private var stroke = Color.rgb(48, 48, 54)
   private val mutedTexts = mutableSetOf<TextView>()
   private var lastNotifications: List<Map<String, String>>? = null
@@ -86,7 +95,7 @@ internal class PortalusIslandView(
     enableDrag()
 
     body.orientation = VERTICAL
-    body.setPadding(dp(12), dp(6), dp(12), 0)
+    body.setPadding(dp(8), dp(6), dp(8), 0)
     val actions = LinearLayout(context)
     listOf(Triple("Голос", "mic", "assistant"), Triple("Таймер", "clock", ""), Triple("Будильник", "bell", "tools")).forEach { (title, glyph, route) ->
       val tile = LinearLayout(context).apply {
@@ -98,24 +107,24 @@ internal class PortalusIslandView(
         addView(label(title, 12f).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
         setOnClickListener { openPortalus(route) }
       }
-      actions.addView(tile, LayoutParams(0, dp(62), 1f))
+      actions.addView(tile, controlParams(62))
     }
     body.addView(actions)
     body.addView(sectionLabel("Музыка"))
     mediaLabel.apply { textSize = 14f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
     body.addView(mediaLabel)
     body.addView(LinearLayout(context).apply {
-      for (control in listOf(prevButton, playButton, nextButton)) addView(control, LayoutParams(0, dp(48), 1f))
+      for (control in listOf(prevButton, playButton, nextButton)) addView(control, controlParams(48))
     })
     body.addView(sectionLabel("Уведомления"))
     rows.orientation = VERTICAL
     body.addView(rows)
     accessLabel.textSize = 13f
     body.addView(accessLabel)
-    body.addView(accessButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(46)))
+    body.addView(accessButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
     body.addView(LinearLayout(context).apply {
-      addView(button("Скрыть", onHide), LayoutParams(0, dp(46), 1f))
-      addView(button("Выключить", onStop), LayoutParams(0, dp(46), 1f))
+      addView(button("Скрыть", onHide), controlParams(48))
+      addView(button("Выключить", onStop), controlParams(48))
     })
     scroll.addView(body)
     scroll.visibility = GONE
@@ -224,7 +233,12 @@ internal class PortalusIslandView(
   private fun updateHeader(playing: Boolean) {
     signal.visibility = if (playing && !expanded) VISIBLE else GONE
     if (playing && !expanded) signal.start() else signal.stop()
-    chevron.animate().rotation(if (expanded) 180f else 0f).setDuration(200).start()
+    val rotation = if (expanded) 180f else 0f
+    if (chevron.rotation != rotation) {
+      chevron.animate().cancel()
+      if (Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()) chevron.animate().rotation(rotation).setDuration(200).start()
+      else chevron.rotation = rotation
+    }
     val state = if (expanded) "Свернуть остров" else if (playing) "Раскрыть остров · играет музыка" else "Раскрыть остров"
     if (header.contentDescription != state) header.contentDescription = state
   }
@@ -233,6 +247,9 @@ internal class PortalusIslandView(
     val appearance = PortalusRuntime.appearance(context)
     val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val dark = appearance.theme == "dark" || appearance.theme == "color" || (appearance.theme == "system" && systemDark)
+    glass = appearance.style == "glass"
+    darkGlass = dark
+    colorGlass = appearance.theme == "color"
     ink = if (dark) Color.rgb(244, 244, 246) else Color.rgb(34, 34, 43)
     muted = if (dark) Color.rgb(157, 157, 168) else Color.rgb(103, 102, 117)
     raised = if (dark) Color.rgb(26, 26, 31) else Color.WHITE
@@ -250,20 +267,79 @@ internal class PortalusIslandView(
   }
 
   private fun updateBackground() {
-    val dark = ink != Color.rgb(34, 34, 43)
-    background = GradientDrawable().apply {
-      setColor(if (dark) Color.rgb(15, 15, 18) else Color.rgb(250, 250, 250))
+    val radius = dp(if (expanded) 30 else 32).toFloat()
+    val fill = if (darkGlass) Color.rgb(19, 20, 26) else Color.rgb(248, 249, 252)
+    background = if (glass) GlassBevel(radius, fill, darkGlass, expanded, colorGlass) else GradientDrawable().apply {
+      setColor(fill)
       setStroke(dp(1), stroke)
-      cornerRadius = dp(if (expanded) 22 else 30).toFloat()
+      cornerRadius = radius
     }
     setPadding(dp(10), 0, dp(10), if (expanded) dp(10) else 0)
   }
 
   private fun styleAction(view: View) {
-    val radius = dp(14).toFloat()
+    val radius = dp(100).toFloat()
     val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
     val content = GradientDrawable().apply { cornerRadius = radius; setColor(raised) }
     view.background = RippleDrawable(ColorStateList.valueOf((ink and 0xFFFFFF) or 0x22000000), content, mask)
+  }
+
+  private fun controlParams(height: Int) = LayoutParams(0, dp(height), 1f).apply {
+    setMargins(dp(3), dp(3), dp(3), dp(3))
+  }
+
+  // A system overlay cannot sample pixels from other apps. Draw the bevel over its
+  // own light field when expanded; the idle pill stays neutral.
+  private inner class GlassBevel(
+    private val radius: Float, private val base: Int, private val dark: Boolean,
+    private val lit: Boolean, private val tinted: Boolean,
+  ) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val body = RectF()
+    private val edge = RectF()
+    private var fill: Shader? = null
+    private var rim: Shader? = null
+    private var prism: Shader? = null
+    private val strokeWidth = resources.displayMetrics.density
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+      body.set(bounds)
+      edge.set(body)
+      edge.inset(strokeWidth / 2f, strokeWidth / 2f)
+      if (bounds.isEmpty) return
+      val highlight = if (!dark) 0xFFF4F7FF.toInt() else if (tinted) 0xFF332B48.toInt() else 0xFF2A334A.toInt()
+      fill = LinearGradient(body.left, body.top, body.right, body.bottom,
+        if (lit) highlight else if (dark) 0xFF23252E.toInt() else Color.WHITE, base, Shader.TileMode.CLAMP)
+      rim = LinearGradient(body.left, body.top, body.left + body.width() * .34f, body.bottom,
+        intArrayOf(0xCFFFFFFF.toInt(), 0x42FFFFFF, if (dark) 0x552A3C60 else 0x44222B46),
+        floatArrayOf(0f, .27f, 1f), Shader.TileMode.CLAMP)
+      prism = if (lit) LinearGradient(body.left, body.top, body.left + body.width() * .51f, body.top + body.height() * .24f,
+        intArrayOf(0x00FF9EAB, 0x66FF9EAB, 0x4CC5F7E2, 0x5C98B8FF, 0x0098B8FF),
+        floatArrayOf(0f, .19f, .34f, .49f, .71f), Shader.TileMode.CLAMP) else null
+    }
+
+    override fun draw(canvas: Canvas) {
+      paint.style = Paint.Style.FILL
+      paint.shader = fill
+      canvas.drawRoundRect(body, radius, radius, paint)
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = strokeWidth
+      paint.shader = rim
+      canvas.drawRoundRect(edge, radius, radius, paint)
+      prism?.let {
+        // Clip the color separation to the upper, light-facing segment.
+        val save = canvas.save()
+        canvas.clipRect(body.left, body.top, body.right, body.top + radius * .85f)
+        paint.shader = it
+        canvas.drawRoundRect(edge, radius, radius, paint)
+        canvas.restoreToCount(save)
+      }
+    }
+
+    override fun getOutline(outline: Outline) { outline.setRoundRect(bounds, radius) }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Android") override fun getOpacity() = PixelFormat.TRANSLUCENT
   }
 
   private fun label(value: String, size: Float, bold: Boolean = false) = TextView(context).apply {
@@ -273,8 +349,8 @@ internal class PortalusIslandView(
   }
 
   private fun sectionLabel(value: String) = TextView(context).apply {
-    text = value.uppercase(); textSize = 11f; setTextColor(muted)
-    letterSpacing = 0.08f
+    text = value; textSize = 13f; setTextColor(muted)
+    letterSpacing = 0.01f
     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     setPadding(0, dp(12), 0, dp(6))
     mutedTexts.add(this)
@@ -283,7 +359,7 @@ internal class PortalusIslandView(
   private fun notificationRow(value: String) = TextView(context).apply {
     text = value; textSize = 13f; setTextColor(ink); maxLines = 4
     setPadding(dp(12), dp(10), dp(12), dp(10))
-    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(raised) }
+    background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(raised) }
   }
 
   private fun button(value: String, action: () -> Unit) = Button(context).apply {
@@ -295,7 +371,7 @@ internal class PortalusIslandView(
   private fun iconAction(kind: String, description: String, action: () -> Unit): View {
     val frame = FrameLayout(context)
     val glyph = if (kind == "play") playGlyph else Glyph(kind)
-    frame.addView(glyph, FrameLayout.LayoutParams(dp(22), dp(22)))
+    frame.addView(glyph, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
     frame.isClickable = true
     frame.isFocusable = true
     frame.contentDescription = description

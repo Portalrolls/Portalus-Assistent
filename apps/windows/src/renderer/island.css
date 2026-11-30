@@ -40,11 +40,7 @@
 .compact[data-ring] .brand-mark { animation: ring-spin 900ms var(--ease-soft) infinite; }
 @keyframes ring-spin { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(10deg) scale(1.08); } }
 
-/* Theme-tinted glass keeps the liquid look per theme; base glass lives in styles.css */
-body[data-theme="white"].glass .island { border-color: rgba(34, 34, 43, .12); }
-body.glass .panel { background: transparent; }
-
-body.neumorphism .island { box-shadow: var(--shadow); }
+body.neumorphism:not(.glass) .island { box-shadow: var(--shadow), inset 0 1px 0 #ffffff21; }
 
 @media (prefers-reduced-motion: reduce) {
   .status-wave i, .music-wave i { animation: none; }

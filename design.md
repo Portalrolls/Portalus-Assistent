@@ -1,7 +1,7 @@
-# Portalus Island
+# Portalus Island · Prism glass
 
-Use the [Dynamic Island compact/expanded model](https://developer.apple.com/design/human-interface-guidelines/live-activities), not its artwork. The compact island shows time plus one relevant signal: an active timer on Windows or playing media on Android. Expand to reveal actions in place.
-
-Opaque surfaces, neutral grays, one optional user accent, system UI type, tabular clock digits, no gradients or glow. Primary actions use 20–24 px/dp icons with a plain label and a 44 px (Windows) or 48 dp (Android) target. Keep a visible way to collapse. Use a short entrance transition; Android follows the system animator scale and Windows follows both the application and operating-system motion settings.
-
-Android display margins account for bars and cutouts. Voice shortcuts never start the Android microphone from the overlay; they open the assistant. Android media uses the existing notification access grant; Windows has audio settings, not player controls. iOS has no global overlay.
+- Use the [Dynamic Island compact/expanded model](https://developer.apple.com/design/human-interface-guidelines/live-activities), not its artwork. The compact island shows a clock and relevant activity; the expanded surfaces group actions in place.
+- Keep the actual content quiet: system type, tabular timers, high-contrast labels, explicit section names, and no decorative captions. Use pill buttons, circular icon controls, 26–36 px/dp cards, and a segmented navigation track. Give touch controls at least 48 dp; retain visible keyboard focus and readable error and permission messages.
+- Glass uses a neutral tinted body, a broad off-axis light field, a sharp upper bevel, and a darker counter-edge. RGB separation is confined to narrow rim segments facing the in-app light field or a hover/focus highlight; no rainbow fill, animated grain or unconditional neon. Matte has no optical overlays. Soft retains a raised shadow.
+- Windows can blur content inside its own compositor surface, not sample the desktop through a transparent Electron window. Android app cards use a translucent tint over a deliberately soft local light field. The Android system overlay draws its own bevel, neutral when collapsed and accented by a local light when expanded; it cannot read content in other apps. Do not claim wallpaper refraction.
+- Respect reduced motion and keep existing permissions, system insets, device shortcuts, and data handling unchanged.

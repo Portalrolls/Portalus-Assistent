@@ -128,7 +128,7 @@ internal object PortalusRuntime {
     return Appearance(
       preferences.getString("theme", "dark") ?: "dark",
       preferences.getInt("color", Color.rgb(137, 112, 255)),
-      preferences.getString("style", "matte") ?: "matte"
+      preferences.getString("style", "glass") ?: "glass"
     )
   }
 

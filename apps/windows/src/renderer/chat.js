@@ -124,27 +124,19 @@ function openPopover(open) {
     $('#mp-endpoint-row').hidden = state.prefs.provider !== 'openai';
     renderModelList(state.prefs.model || '');
   }
-  // Anchor above the chip, fixed to the window; clamp inside the viewport.
-  const rect = chip.getBoundingClientRect();
-  popover.style.visibility = 'hidden';
-  requestAnimationFrame(() => {
-    const size = popover.getBoundingClientRect();
-    const right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - size.width - 8));
-    let bottom = window.innerHeight - rect.top + 10;
-    if (window.innerHeight - bottom < size.height + 8) bottom = Math.max(8, window.innerHeight - size.height - 8);
-    popover.style.right = right + 'px';
-    popover.style.bottom = bottom + 'px';
-    popover.style.visibility = '';
-  });
+  $('#mp-provider').focus();
 }
 function setupModelPicker() {
+  document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => {
+    const input = $('#chat-input'); input.value = button.dataset.prompt; input.focus();
+  }));
   $('#model-picker-button').addEventListener('click', () => openPopover($('#model-popover').hidden));
   document.addEventListener('click', event => {
     if ($('#model-popover').hidden) return;
     if (event.target.closest('#model-picker')) return;
     openPopover(false);
   });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#model-popover').hidden) openPopover(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#model-popover').hidden) { event.preventDefault(); openPopover(false); $('#model-picker-button').focus(); } });
   $('#mp-provider').addEventListener('change', () => action(async () => {
     const provider = $('#mp-provider').value;
     const saved = await savePrefs({ provider });

@@ -6,7 +6,7 @@ const THEMES = Object.freeze(['black', 'white', 'lavender']);
 const PROVIDERS = Object.freeze(['ollama', 'openai']);
 const MOTIONS = Object.freeze(['springy', 'standard', 'calm']);
 const DEFAULT_PREFS = Object.freeze({
-  theme: 'black', accent: '#B8ACFF', glass: false, neumorphism: false,
+  theme: 'black', accent: '#B8ACFF', glass: true, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
   motion: 'springy', liveBars: true, reminderSound: true,
   hotbar: true, hotbarMagnify: true, autoHide: true, weatherCity: 'Москва',

@@ -23,7 +23,7 @@ const CHORDS = {
   'a': () => selectTool('apps'), 'p': () => selectTool('processes'), 'g': () => selectTab('settings')
 };
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !$('#panel').hidden) { event.preventDefault(); action(() => api('toggle')); return; }
+  if (event.key === 'Escape' && !event.defaultPrevented && !$('#panel').hidden) { event.preventDefault(); action(() => api('toggle')); return; }
   if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey) {
     const handler = CHORDS[event.key.toLowerCase()];
     if (handler) { event.preventDefault(); handler(); }

@@ -4,6 +4,7 @@
   font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-synthesis: none;
   --accent: #b8acff;
+  --surface: #171a22;
   --ink: #f4f4f6;
   --muted: #9d9da8;
   --line: #ffffff14;
@@ -21,34 +22,9 @@ body { margin: 0; background: transparent; overflow: hidden; user-select: none; 
   display: flex; align-items: center; gap: 10px;
   height: 60px; padding: 0 10px;
   border-radius: 999px;
-  background:
-    linear-gradient(180deg, #ffffff14, transparent 42%),
-    color-mix(in srgb, #141418 58%, transparent);
+  background: var(--surface);
   border: 1px solid var(--line);
-  backdrop-filter: blur(26px) saturate(1.6) brightness(1.05);
-  -webkit-backdrop-filter: blur(26px) saturate(1.6) brightness(1.05);
-  box-shadow:
-    0 16px 40px #0000005c,
-    0 2px 8px #0000003d,
-    inset 0 1px 0 #ffffff3d,
-    inset 0 -1px 0 #ffffff12,
-    inset 1.4px 0 1px -1px #ff50502e,
-    inset -1.4px 0 1px -1px #5a8cff30;
-  transition: height 220ms var(--ease), box-shadow 220ms var(--ease-soft);
-}
-/* Ambient refraction pools, same recipe as the island. */
-.hotbar::after {
-  content: ""; position: absolute; inset: 1px; border-radius: inherit;
-  background:
-    radial-gradient(120% 55% at 50% -18%, #ffffff22, transparent 58%),
-    radial-gradient(90% 40% at 50% 118%, #ffffff0e, transparent 62%);
-  pointer-events: none;
-}
-.hotbar::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  backdrop-filter: url(#liquid-glass);
-  -webkit-backdrop-filter: url(#liquid-glass);
-  pointer-events: none;
+  box-shadow: 0 8px 22px #00000038;
 }
 .hotbar { position: relative; }
 .hotbar > * { position: relative; z-index: 1; }
@@ -64,26 +40,27 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .hb-temp { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
 .hb-divider { width: 1px; height: 26px; background: var(--line); margin: 0 2px; flex-shrink: 0; }
 
-.hb-items { display: flex; align-items: flex-end; gap: 4px; height: 52px; padding: 0 4px; }
+.hb-items { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 4px; }
 .hb-item {
   position: relative;
   width: 44px; height: 44px;
-  border-radius: 14px;
+  border-radius: 50%;
+  background: var(--hover);
   color: var(--ink);
   transform-origin: bottom center;
   will-change: transform;
 }
-.hb-item:hover { background: none; }
+.hb-item:hover { background: color-mix(in srgb, var(--accent) 19%, transparent); }
 .hb-item svg { width: 21px; height: 21px; }
 .hb-item .hb-tip {
   position: absolute; bottom: calc(100% + 10px); left: 50%;
   transform: translateX(-50%) scale(.9);
-  padding: 4px 9px; border-radius: 8px;
-  background: #1c1c22; border: 1px solid var(--line); color: var(--ink);
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
   font-size: 10px; white-space: nowrap; pointer-events: none;
   opacity: 0; transition: opacity 140ms var(--ease-soft), transform 140ms var(--ease);
 }
-.hb-item:hover .hb-tip { opacity: 1; transform: translateX(-50%) scale(1); }
+.hb-item:is(:hover, :focus-visible) .hb-tip { opacity: 1; transform: translateX(-50%) scale(1); }
 .hb-item.playing svg { color: var(--accent); }
 .hb-badge {
   position: absolute; top: 4px; right: 4px;
@@ -93,3 +70,8 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
   font-variant-numeric: tabular-nums;
 }
 .hb-item[data-pressed="true"] { background: var(--hover); }
+
+body[data-theme="white"] { color-scheme: light; --surface: #f5f7fb; --ink: #252632; --line: #25263226; --hover: #2526320b; }
+body[data-theme="lavender"] { --surface: color-mix(in srgb, var(--accent) 24%, #171522); }
+@media (prefers-reduced-motion: reduce) { .hb-tip { transition: none !important; } }
+.reduced-motion .hb-tip { transition: none !important; }

@@ -115,7 +115,8 @@ export function applyState(next) {
   $('#compact').hidden = next.expanded;
   $('#panel').hidden = !next.expanded;
   $('#footer-shortcut').textContent = next.shortcutStatus;
-  $('#header-status').textContent = next.platform === 'win32' ? 'Локальный помощник · Windows' : 'Системные функции требуют Windows';
+  $('#header-status').hidden = next.platform === 'win32';
+  $('#header-status').textContent = 'Системные функции требуют Windows';
   const chatModelName = $('#chat-model-name');
   if (chatModelName) chatModelName.textContent = next.prefs.model || 'Модель';
   $('#workspace-path').textContent = next.workspace || 'Рабочая папка не выбрана.';

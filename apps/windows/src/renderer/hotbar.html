@@ -6,19 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <title>Portalus Hotbar</title>
   <link rel="stylesheet" href="hotbar.css">
+  <link rel="stylesheet" href="glass.css">
   <script src="hotbar.js" type="module"></script>
 </head>
 <body data-theme="black">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <filter id="liquid-glass" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="noise"/>
-        <feGaussianBlur in="noise" stdDeviation="1.4" result="soft"/>
-        <feDisplacementMap in="SourceGraphic" in2="soft" scale="9" xChannelSelector="R" yChannelSelector="G" result="warped"/>
-        <feGaussianBlur in="warped" stdDeviation="7" result="blur"/>
-      </filter>
-    </defs>
-  </svg>
   <nav id="hotbar" class="hotbar" aria-label="Portalus Hotbar">
     <button id="hb-weather" class="hb-weather" title="Обновить погоду" aria-label="Погода">
       <span class="hb-weather-icon" data-icon="sun"></span>

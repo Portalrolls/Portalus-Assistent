@@ -8,7 +8,7 @@ import { remainingSeconds, nextAlarm } from './island-core';
 import type { ChatMessage } from './local-ai';
 
 export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; provider: 'ollama' | 'api'; endpoint: string; apiEndpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
-const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'matte', provider: 'ollama', endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
+const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'glass', provider: 'ollama', endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
 export function palette(settings: Settings) {
   const light = settings.theme === 'light';
   return { background: light ? '#F3F2F6' : '#101114', surface: light ? '#FFFFFF' : settings.theme === 'color' ? '#252335' : '#1B1C21', raised: light ? '#EAE9EF' : '#25262D', text: light ? '#17171D' : '#F6F5FA', muted: light ? '#656572' : '#A1A1B0', border: light ? '#D9D8E2' : '#33343F', accent: settings.accent, onAccent: '#15121E' };
@@ -28,7 +28,7 @@ const KEY_API = 'portalus.apikey.v1';
 export function IslandProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState(defaults); const [loaded, setLoaded] = useState(false);
   const [capabilities, setCapabilities] = useState(unavailable); const [permissions, setPermissions] = useState(noPermissions);
-  const [notice, notify] = useState(''); const [now, setNow] = useState(Date.now());
+  const [notice, notify] = useState(''); const [now, setNow] = useState(() => Platform.OS === 'web' ? 0 : Date.now());
   const [deadline, setDeadline] = useState<number | null>(null); const [paused, setPaused] = useState(0);
   const [alarm, setAlarm] = useState(''); const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [apiKey, setApiKey] = useState('');
@@ -39,6 +39,7 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     try { setCapabilities(await native.getCapabilities()); setPermissions(await native.getPermissions()); } catch { notify('Не удалось прочитать нативные разрешения.'); }
   }
   useEffect(() => {
+    setNow(Date.now());
     AsyncStorage.getItem(KEY).then(raw => {
       if (raw) {
         try {

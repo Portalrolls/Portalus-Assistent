@@ -1,0 +1,36 @@
+/* Shared by the island and dock. The rim is decorative; it never intercepts input. */
+body {
+  --glass-tint: #171a23e8;
+  --light-field: radial-gradient(ellipse at 16% -8%, #708bdc36, transparent 56%), radial-gradient(ellipse at 96% 34%, #6ecdc51e, transparent 53%);
+  --facet: conic-gradient(from -100deg, #ffffff08, #ffffff8a 15deg, #ffffff24 49deg, #ffffff09 110deg, #080f2766 200deg, #ffffff25 262deg, #ffffff08 360deg);
+  --spectrum: conic-gradient(from -100deg, transparent 5deg, #ff929f 18deg, transparent 28deg, #a2edce 37deg, #9db9ff 49deg, transparent 61deg 360deg);
+}
+body[data-theme="white"] {
+  --glass-tint: #f5f7fbee;
+  --light-field: radial-gradient(ellipse at 16% -8%, #a5bdec58, transparent 56%), radial-gradient(ellipse at 96% 34%, #8de0d531, transparent 53%);
+}
+body[data-theme="lavender"] { --glass-tint: color-mix(in srgb, var(--surface) 94%, transparent); }
+.glass :is(.island, .hotbar) {
+  background: var(--glass-tint);
+  box-shadow: 0 9px 26px #080a1633, inset 0 1px 0 #ffffff22;
+  border-color: transparent;
+  backdrop-filter: blur(20px) saturate(1.25);
+}
+.glass .island.expanded { background-image: var(--light-field); }
+.glass :is(.island, .hotbar)::before,
+.glass :is(.island, .hotbar)::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.glass :is(.island, .hotbar)::before { background: var(--facet); }
+.glass :is(.island, .hotbar)::after { background: var(--spectrum); opacity: 0; transition: opacity 180ms ease-out; }
+.glass :is(.island.expanded, .hotbar:hover, .hotbar:focus-within, .island:has(.compact:hover), .island:has(.compact:focus-visible))::after { opacity: .43; }
+.glass :is(.hotbar:hover, .hotbar:focus-within, .island:has(.compact:hover), .island:has(.compact:focus-visible)) { background-image: var(--light-field); }
+@media (prefers-reduced-motion: reduce) { .glass :is(.island, .hotbar)::after { transition: none; } }
+.reduced-motion.glass :is(.island, .hotbar)::after { transition: none; }

@@ -1,4 +1,4 @@
-import { api, action, toast } from './ui.js';
+import { api, action, toast, applyTheme } from './ui.js';
 import { applyIcons, icon } from './icons.js';
 import { renderWeatherTo } from './hotbar-weather.js';
 
@@ -48,18 +48,19 @@ const BOOST = .45;
 const LIFT = 9;
 let pointerX = -1;
 const current = new Map();
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 function magnifyTick() {
   for (const [id, node] of nodes) {
-    if (id === 'media') continue; // handled with the rest below
     const rect = node.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
     const distance = pointerX < 0 ? FALLOUT * 4 : Math.abs(pointerX - center);
-    const influence = magnify ? Math.exp(-(distance * distance) / (2 * FALLOUT * FALLOUT)) : 0;
+    const noMotion = !magnify || motionPreference.matches;
+    const influence = !noMotion && pointerX >= 0 ? Math.exp(-(distance * distance) / (2 * FALLOUT * FALLOUT)) : 0;
     const targetScale = 1 + BOOST * influence;
     const targetLift = LIFT * influence;
     const previous = current.get(id) || { scale: 1, lift: 0 };
-    const scale = previous.scale + (targetScale - previous.scale) * .28;
-    const lift = previous.lift + (targetLift - previous.lift) * .28;
+    const scale = noMotion ? 1 : previous.scale + (targetScale - previous.scale) * .28;
+    const lift = noMotion ? 0 : previous.lift + (targetLift - previous.lift) * .28;
     current.set(id, { scale, lift });
     node.style.transform = `translateY(${-lift.toFixed(2)}px) scale(${scale.toFixed(3)})`;
     node.style.zIndex = influence > .35 ? '2' : '';
@@ -69,7 +70,8 @@ function magnifyTick() {
 
 function applyState(state) {
   if (!state) return;
-  magnify = state.prefs?.hotbarMagnify !== false;
+  if (state.prefs) applyTheme(state.prefs);
+  magnify = state.prefs?.hotbarMagnify !== false && !state.prefs?.reducedMotion;
   const media = state.media || {};
   playing = Boolean(media.available && media.playing);
   const mediaButton = nodes.get('media');
