@@ -31,7 +31,6 @@ function safeImage(base64) {
 class OpenAICompat {
   static base(config) {
     if (!config.apiKey) throw new Error('Сохраните API-ключ в настройках — он нужен для запросов к выбранному сервису.');
-    if (!config.model) throw new Error('Сначала выберите модель в настройках.');
     return apiEndpoint(config.apiEndpoint);
   }
   static headers(config) { return { Authorization: 'Bearer ' + config.apiKey }; }
@@ -46,6 +45,7 @@ class OpenAICompat {
     return ids.length ? ids : [...preset.models];
   }
   static async chat(config, messages, maxTokens, timeout = 180000) {
+    if (!config.model) throw new Error('Сначала выберите модель в настройках.');
     const base = OpenAICompat.base(config);
     let result;
     try {
