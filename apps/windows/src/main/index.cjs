@@ -111,8 +111,8 @@ function positionWindow(isExpanded, reposition = true) {
   if (!window || window.isDestroyed()) return;
   const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
   const area = display.workArea;
-  const width = Math.min(isExpanded ? 720 : miniChatOpen ? 620 : 340, area.width - 16);
-  const height = Math.min(isExpanded ? 674 : miniToolsOpen ? 150 : 90, area.height - 16);
+  const width = Math.min(isExpanded ? 720 : miniChatOpen ? 560 : 320, area.width - 16);
+  const height = Math.min(isExpanded ? 674 : miniToolsOpen ? 140 : 76, area.height - 16);
   window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
 }
 function stopDockAnim() { clearInterval(dockAnim); dockAnim = null; }
@@ -123,7 +123,7 @@ function animateWindowY(target, onDone) {
   stopDockAnim();
   if (startY === target) { onDone?.(); return; }
   const started = Date.now();
-  const duration = prefs.reducedMotion ? 0 : 340;
+  const duration = prefs.reducedMotion ? 0 : 220;
   dockAnim = setInterval(() => {
     if (!window || window.isDestroyed()) { stopDockAnim(); return; }
     const t = duration ? Math.min(1, (Date.now() - started) / duration) : 1;

@@ -23,7 +23,7 @@ export function setupIsland() {
   musicWave.className = 'music-wave';
   musicWave.setAttribute('aria-hidden', 'true');
   musicWave.hidden = true;
-  musicWave.replaceChildren(...Array.from({ length: 18 }, () => document.createElement('i')));
+  musicWave.replaceChildren(...Array.from({ length: 8 }, () => document.createElement('i')));
   compact.parentElement.insertBefore(musicWave, compact.nextSibling);
   compact.setAttribute('aria-controls', 'panel');
   compact.setAttribute('aria-expanded', 'false');
@@ -72,7 +72,7 @@ export function setupIsland() {
       const result = await api('chat.send', { text });
       if (result.imageDataUrl) { await api('toggle'); document.dispatchEvent(new CustomEvent('portalus-compact-image', { detail: result })); }
       setMood(result.imageDataUrl ? '🎨' : '😊', result.text || 'Готово');
-      document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text: result.text } }));
+      document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text: result.text, image: Boolean(result.imageDataUrl) } }));
     } catch (error) { setMood('😕', error.message); toast(error.message, 'error'); }
     finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); }
   });
@@ -129,7 +129,7 @@ export function setupIsland() {
     const text = String(event.detail?.text || '').replace(/\s+/g, ' ').trim();
     if (!text) return;
     assistantLine = text.slice(0, 150);
-    setMood('😊', assistantLine);
+    setMood(event.detail?.image ? '🎨' : '😊', assistantLine);
     assistantLineUntil = Date.now() + 9000;
     refreshCompact(latestMedia);
   });
