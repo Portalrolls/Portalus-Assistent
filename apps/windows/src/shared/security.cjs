@@ -92,7 +92,7 @@ function apiEndpoint(value) {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) fail('Адрес API: только HTTPS, без credentials, query и hash.');
   if (!/^[A-Za-z0-9._-]{1,200}\.[A-Za-z]{2,24}$/.test(url.hostname)) fail('Некорректный хост API.');
   const pathName = url.pathname.replace(/\/+$/, '');
-  if (pathName.length > 100 || !/^\/[A-Za-z0-9._/-]*$/.test(pathName)) fail('Путь адреса API слишком длинный или содержит недопустимые символы.');
+  if (pathName.length > 100 || (pathName && !/^\/[A-Za-z0-9._/-]*$/.test(pathName))) fail('Путь адреса API слишком длинный или содержит недопустимые символы.');
   return url.origin + pathName;
 }
 function cityName(value) {
