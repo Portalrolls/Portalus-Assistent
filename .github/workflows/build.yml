@@ -40,6 +40,8 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Test shared mobile logic
+        run: pnpm test
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
       - name: Assemble release APK
