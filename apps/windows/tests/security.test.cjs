@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChordDetector } = require('../src/shared/chord.cjs');
-const { endpoint, apiEndpoint, validateRequest, prefs } = require('../src/shared/security.cjs');
+const { endpoint, apiEndpoint, validateRequest, prefs, API_PROVIDERS } = require('../src/shared/security.cjs');
 const { scriptArgs } = require('../src/main/windows.cjs');
 
 test('F8+G triggers only on overlapping fresh hold and release', () => {
@@ -99,4 +99,16 @@ test('autoHide is a validated boolean and defaults on', () => {
   assert.equal(base.autoHide, true);
   assert.equal(prefs({ ...base, autoHide: false }).autoHide, false);
   assert.throws(() => prefs({ ...base, autoHide: 'always' }));
+});
+
+test('API provider presets use unique ids and valid HTTPS endpoints', () => {
+  const ids = Object.keys(API_PROVIDERS);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const [id, provider] of Object.entries(API_PROVIDERS)) {
+    if (id === 'custom') { assert.equal(provider.endpoint, ''); continue; }
+    assert.equal(apiEndpoint(provider.endpoint), provider.endpoint);
+    assert.ok(provider.models.length > 0);
+  }
+  assert.equal(prefs({ ...require('../src/shared/security.cjs').DEFAULT_PREFS, apiProvider: 'deepseek' }).apiProvider, 'deepseek');
+  assert.throws(() => prefs({ ...require('../src/shared/security.cjs').DEFAULT_PREFS, apiProvider: 'unknown' }));
 });

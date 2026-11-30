@@ -4,13 +4,25 @@ const { normalizeMemory, cleanUrl } = require('./memory.cjs');
 const APP_IDS = Object.freeze(['notepad', 'calculator', 'explorer', 'settings']);
 const THEMES = Object.freeze(['black', 'white', 'lavender']);
 const PROVIDERS = Object.freeze(['ollama', 'openai']);
+const API_PROVIDERS = Object.freeze({
+  glm: Object.freeze({ endpoint: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4.5-flash', 'glm-4.5', 'glm-4.6'], transcriptionModels: ['glm-asr'] }),
+  openrouter: Object.freeze({ endpoint: 'https://openrouter.ai/api/v1', models: ['deepseek/deepseek-chat', 'qwen/qwen3-32b', 'meta-llama/llama-3.3-70b-instruct'], transcriptionModels: [] }),
+  groq: Object.freeze({ endpoint: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b'], transcriptionModels: ['whisper-large-v3'] }),
+  deepseek: Object.freeze({ endpoint: 'https://api.deepseek.com', models: ['deepseek-chat', 'deepseek-reasoner'], transcriptionModels: [] }),
+  siliconflow: Object.freeze({ endpoint: 'https://api.siliconflow.com/v1', models: ['Qwen/Qwen3-32B', 'deepseek-ai/DeepSeek-V3'], transcriptionModels: [] }),
+  together: Object.freeze({ endpoint: 'https://api.together.xyz/v1', models: ['Qwen/Qwen3-Next-80B-A3B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct-Turbo'], transcriptionModels: [] }),
+  cerebras: Object.freeze({ endpoint: 'https://api.cerebras.ai/v1', models: ['llama-3.3-70b', 'gpt-oss-120b'], transcriptionModels: [] }),
+  mistral: Object.freeze({ endpoint: 'https://api.mistral.ai/v1', models: ['mistral-small-latest', 'mistral-large-latest', 'codestral-latest'], transcriptionModels: [] }),
+  custom: Object.freeze({ endpoint: '', models: [], transcriptionModels: ['whisper-1'] })
+});
+
 const MOTIONS = Object.freeze(['springy', 'standard', 'calm']);
 const DEFAULT_PREFS = Object.freeze({
   theme: 'black', accent: '#B8ACFF', glass: true, neumorphism: false,
   reducedMotion: false, autostart: false, shortcut: 'F8+G',
   motion: 'springy', liveBars: true, reminderSound: true,
   hotbar: true, hotbarMagnify: true, autoHide: true, weatherCity: 'Москва',
-  provider: 'ollama',
+  provider: 'ollama', apiProvider: 'glm',
   ollamaEndpoint: 'http://127.0.0.1:11434',
   apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4',
   model: '',
@@ -98,6 +110,7 @@ function prefs(value) {
   if (!MOTIONS.includes(next.motion)) fail('Неизвестный стиль анимации.');
   next.weatherCity = cityName(next.weatherCity);
   if (!PROVIDERS.includes(next.provider)) fail('Неизвестный провайдер модели.');
+  if (!Object.hasOwn(API_PROVIDERS, next.apiProvider)) fail('Неизвестный API-сервис.');
   next.ollamaEndpoint = endpoint(next.ollamaEndpoint);
   next.apiEndpoint = apiEndpoint(next.apiEndpoint);
   next.imageEndpoint = endpoint(next.imageEndpoint, true);
@@ -143,8 +156,8 @@ const SCHEMAS = Object.freeze({
   },
   'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
-  'api.key.set': value => { object(value, ['key']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); return { key }; },
-  'api.key.clear': value => object(value, []),
+  'api.key.set': value => { object(value, ['key', 'providerId']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); if (value.providerId !== undefined && !Object.hasOwn(API_PROVIDERS, value.providerId)) fail('Неизвестный API-сервис.'); return value.providerId === undefined ? { key } : { key, providerId: value.providerId }; },
+  'api.key.clear': value => { object(value, ['providerId']); if (value.providerId !== undefined && !Object.hasOwn(API_PROVIDERS, value.providerId)) fail('Неизвестный API-сервис.'); return value; },
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
@@ -157,4 +170,4 @@ function validateRequest(request) {
   if (typeof request.action !== 'string' || !Object.hasOwn(SCHEMAS, request.action)) fail('Операция не разрешена.');
   return { action: request.action, data: SCHEMAS[request.action](request.data) };
 }
-module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, cityName, prefs, validateRequest, PROVIDERS };
+module.exports = { APP_IDS, DEFAULT_PREFS, privateHost, endpoint, apiEndpoint, fileName, projectName, webUrl, cityName, prefs, validateRequest, PROVIDERS, API_PROVIDERS };

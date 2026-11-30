@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: portalus-build-${{ github.ref }}
+  group: portalus-build-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

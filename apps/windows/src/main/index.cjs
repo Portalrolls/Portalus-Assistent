@@ -47,7 +47,7 @@ let dockTickTimer = null;
 const DOCK_DELAY_MS = 5000;
 let media = { available: false, title: '', artist: '', album: '', playing: false, positionSeconds: 0, durationSeconds: 0, source: '' };
 const windows = new WindowsAdapter();
-const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get() }));
+const ai = new LocalAI(() => ({ ...prefs, apiKey: credentials.get(prefs.apiProvider) }));
 const workspace = new Workspace();
 const reminders = new Reminders(item => {
   lastReminder = item;
@@ -64,7 +64,7 @@ function snapshot() {
   return {
     expanded, miniChatOpen, miniToolsOpen, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
-    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(),
+    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
     weather: weatherService.cached(),
     capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
@@ -204,7 +204,7 @@ async function savePrefs(next) {
   const target = path.join(directory, 'preferences.json');
   await fs.writeFile(target + '.tmp', JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
   await fs.rename(target + '.tmp', target);
-  const changedBackend = ['provider', 'ollamaEndpoint', 'apiEndpoint', 'model'].some(key => next[key] !== prefs[key]);
+  const changedBackend = ['provider', 'apiProvider', 'ollamaEndpoint', 'apiEndpoint', 'model'].some(key => next[key] !== prefs[key]);
   const changedShortcut = next.shortcut !== prefs.shortcut;
   const changedHotbar = next.hotbar !== prefs.hotbar;
   prefs = next;
@@ -289,11 +289,11 @@ async function dispatch(action, data) {
     case 'media.prev': { await windows.mediaPrev(); return refreshMedia(true); }
     case 'ollama.models': return ai.models();
     case 'api.key.set': {
-      await credentials.set(app.getPath('userData'), data.key);
+      await credentials.set(app.getPath('userData'), data.key, data.providerId || prefs.apiProvider);
       emitState(); return { ok: true };
     }
     case 'api.key.clear': {
-      await credentials.clear(app.getPath('userData')).catch(() => {});
+      await credentials.clear(app.getPath('userData'), data.providerId || prefs.apiProvider).catch(() => {});
       emitState(); return null;
     }
     case 'chat.clear': ai.clear(); return null;

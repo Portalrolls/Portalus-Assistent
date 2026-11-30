@@ -1,5 +1,5 @@
 'use strict';
-const { endpoint, apiEndpoint } = require('../shared/security.cjs');
+const { endpoint, apiEndpoint, API_PROVIDERS } = require('../shared/security.cjs');
 async function boundedJson(url, options, maxBytes, timeout) {
   const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(timeout), headers: { 'Content-Type': 'application/json', ...options.headers } });
   if (!response.ok) { await response.body?.cancel(); throw new Error('Сервер вернул HTTP ' + response.status + '. Проверьте сервис и выбранную модель.'); }
@@ -37,9 +37,13 @@ class OpenAICompat {
   static headers(config) { return { Authorization: 'Bearer ' + config.apiKey }; }
   static async models(config) {
     const base = OpenAICompat.base(config);
-    const result = await boundedJson(base + '/models', { method: 'GET', headers: OpenAICompat.headers(config) }, 2 * 1024 * 1024, 20000);
-    const rows = Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [];
-    return rows.map(row => row?.id).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 100);
+    const preset = API_PROVIDERS[config.apiProvider] || API_PROVIDERS.custom;
+    let result;
+    try { result = await boundedJson(base + '/models', { method: 'GET', headers: OpenAICompat.headers(config) }, 2 * 1024 * 1024, 20000); }
+    catch (error) { if (/HTTP (404|405|501)/.test(error.message)) return [...preset.models]; throw error; }
+    const rows = Array.isArray(result?.data) ? result.data : Array.isArray(result?.models) ? result.models : Array.isArray(result) ? result : [];
+    const ids = rows.map(row => typeof row === 'string' ? row : row?.id || row?.name).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 100);
+    return ids.length ? ids : [...preset.models];
   }
   static async chat(config, messages, maxTokens, timeout = 180000) {
     const base = OpenAICompat.base(config);
@@ -53,8 +57,9 @@ class OpenAICompat {
       if (error.message.startsWith('Сервер') && /401|403/.test(error.message)) throw new Error('Сервис отклонил API-ключ (HTTP 401/403). Проверьте ключ.');
       throw error;
     }
-    const content = result?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') throw new Error('Модель не вернула текст.');
+    const rawContent = result?.choices?.[0]?.message?.content;
+    const content = typeof rawContent === 'string' ? rawContent : Array.isArray(rawContent) ? rawContent.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '').join('') : '';
+    if (!content) throw new Error('Модель не вернула текст.');
     return content;
   }
   // Speech-to-text on the provider's OpenAI-compatible /audio/transcriptions.
@@ -67,7 +72,9 @@ class OpenAICompat {
     if (!buffer.length) throw new Error('Аудиозапись пуста.');
     const extension = /flac/.test(mime) ? 'flac' : /wav/.test(mime) ? 'wav' : /mp4/.test(mime) ? 'm4a' : /mpeg/.test(mime) ? 'mp3' : 'webm';
     let lastError = null;
-    for (const model of ['glm-asr', 'whisper-large-v3', 'whisper-1']) {
+    const transcriptionModels = API_PROVIDERS[config.apiProvider]?.transcriptionModels || [];
+    if (!transcriptionModels.length) throw new Error('Выбранный API-сервис не поддерживает транскрибацию. Используйте браузерное распознавание или другой сервис.');
+    for (const model of transcriptionModels) {
       try {
         const form = new FormData();
         form.append('file', new Blob([buffer], { type: mime }), 'dictation.' + extension);
@@ -135,7 +142,11 @@ class LocalAI {
       return { text: reply };
     } catch (error) {
       if (error.message.startsWith('Сервер') || error.message.startsWith('Модель') || error.message.startsWith('Сохраните') || error.message.startsWith('Сервис')) throw error;
-      if (config.provider === 'openai') throw new Error('Нет ответа сервиса. Проверьте адрес API, ключ и выбранную модель.');
+      if (config.provider === 'openai') {
+        if (error.name === 'TimeoutError') throw new Error('API не ответил вовремя. Попробуйте другую модель или повторите запрос.');
+        if (error instanceof TypeError) throw new Error('Не удалось подключиться к API. Проверьте интернет, DNS, адрес и доступность сервиса из вашего региона.');
+        throw new Error('Ошибка API: ' + String(error.message || 'неизвестная ошибка').slice(0, 240));
+      }
       throw new Error('Нет ответа Ollama. Проверьте модель, доступность сервера и свободную память.');
     } finally { this.chatBusy = false; }
   }

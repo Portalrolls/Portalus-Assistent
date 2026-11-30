@@ -1,3 +1,4 @@
+import { API_PROVIDER_PRESETS } from './api-providers.js';
 import { $, api, action, applyState, getState, toast, selectTab } from './ui.js';
 import { icon } from './icons.js';
 let busy = false;
@@ -184,6 +185,8 @@ function openPopover(open) {
   const state = getState();
   if (state) {
     $('#mp-provider').value = state.prefs.provider;
+    $('#mp-api-provider').value = state.prefs.apiProvider || 'glm';
+    $('#mp-api-provider-row').hidden = state.prefs.provider !== 'openai';
     $('#mp-endpoint').value = state.prefs.provider === 'openai' ? state.prefs.apiEndpoint : state.prefs.ollamaEndpoint;
     $('#mp-key').value = '';
     $('#mp-key-state').textContent = state.hasApiKey ? 'Ключ сохранён в шифрованном хранилище.' : 'Ключ не задан. Облачным сервисам нужен ключ.';
@@ -209,9 +212,19 @@ function setupModelPicker() {
     const saved = await savePrefs({ provider });
     $('#mp-key-row').hidden = provider !== 'openai';
     $('#mp-endpoint-row').hidden = provider !== 'openai';
+    $('#mp-api-provider-row').hidden = provider !== 'openai';
     $('#mp-endpoint').value = provider === 'openai' ? saved.prefs.apiEndpoint : saved.prefs.ollamaEndpoint;
+    $('#mp-api-provider-row').hidden = provider !== 'openai';
     await reloadModels();
   }, $('#mp-provider')));
+  $('#mp-api-provider').addEventListener('change', () => action(async () => {
+    const apiProvider = $('#mp-api-provider').value;
+    const preset = API_PROVIDER_PRESETS[apiProvider];
+    const saved = await savePrefs({ apiProvider, apiEndpoint: preset?.endpoint || getState().prefs.apiEndpoint, model: '' });
+    $('#mp-endpoint').value = saved.prefs.apiEndpoint;
+    $('#mp-key-state').textContent = saved.hasApiKey ? 'Ключ этого сервиса сохранён.' : 'Для сервиса нужен отдельный API-ключ.';
+    await reloadModels();
+  }, $('#mp-api-provider')));
   let endpointTimer = null;
   $('#mp-endpoint').addEventListener('change', () => {
     clearTimeout(endpointTimer);
@@ -236,7 +249,7 @@ function setupModelPicker() {
     const state = getState();
     const provider = $('#mp-provider').value;
     const endpoint = $('#mp-endpoint').value.trim();
-    const partial = { provider };
+    const partial = { provider, apiProvider: $('#mp-api-provider').value || state.prefs.apiProvider || 'glm' };
     if (endpoint) partial[provider === 'openai' ? 'apiEndpoint' : 'ollamaEndpoint'] = endpoint;
     if (state) await savePrefs(partial);
     await reloadModels();

@@ -1,52 +1,59 @@
 'use strict';
-// API keys never enter preferences.json or the renderer. They are stored
-// encrypted with Windows DPAPI (safeStorage) in userData and decrypted
-// only inside the main process for outbound model requests.
 const { safeStorage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-
-let cached = '';
+const PROVIDERS = new Set(['glm', 'openrouter', 'groq', 'deepseek', 'siliconflow', 'together', 'cerebras', 'mistral', 'custom']);
+const cache = new Map();
 let loaded = false;
-
-function filePath(base) { return path.join(base, 'credentials.bin'); }
-
+function normalizeProvider(value = 'glm') {
+  if (typeof value !== 'string' || !PROVIDERS.has(value)) throw new Error('Неизвестный API-сервис.');
+  return value;
+}
+function filePath(base, provider) { return path.join(base, 'credentials.' + normalizeProvider(provider) + '.bin'); }
 function encryptionReady() {
-  if (!safeStorage || typeof safeStorage.isEncryptionAvailable !== 'function') return false;
-  return safeStorage.isEncryptionAvailable();
+  return Boolean(safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable());
 }
-
-async function load(base) {
-  if (loaded) return;
-  loaded = true;
-  cached = '';
+async function readKey(target) {
   try {
-    if (!encryptionReady()) return;
-    const raw = await fs.readFile(filePath(base));
+    const raw = await fs.readFile(target);
     const value = safeStorage.decryptString(raw);
-    if (typeof value === 'string' && value.length <= 400) cached = value;
-  } catch { cached = ''; }
+    return typeof value === 'string' && value.length <= 400 ? value : '';
+  } catch { return ''; }
 }
-
-async function persist(base) {
+async function persist(base, provider) {
   if (!encryptionReady()) throw new Error('Шифрование Windows недоступно, ключ не сохраняется на диск.');
   await fs.mkdir(base, { recursive: true });
-  const target = filePath(base);
-  await fs.writeFile(target + '.tmp', safeStorage.encryptString(cached), { mode: 0o600 });
+  const target = filePath(base, provider);
+  await fs.writeFile(target + '.tmp', safeStorage.encryptString(cache.get(provider) || ''), { mode: 0o600 });
   await fs.rename(target + '.tmp', target);
 }
-
-async function set(base, key) {
-  cached = key;
-  await persist(base);
+async function load(base) {
+  if (loaded) return;
+  loaded = true; cache.clear();
+  if (!encryptionReady()) return;
+  for (const provider of PROVIDERS) {
+    const value = await readKey(filePath(base, provider));
+    if (value) cache.set(provider, value);
+  }
+  if (!cache.has('glm')) {
+    const legacy = await readKey(path.join(base, 'credentials.bin'));
+    if (legacy) {
+      cache.set('glm', legacy);
+      await persist(base, 'glm').catch(() => {});
+      await fs.rm(path.join(base, 'credentials.bin'), { force: true }).catch(() => {});
+    }
+  }
 }
-
-async function clear(base) {
-  cached = '';
-  await fs.rm(filePath(base), { force: true });
+async function set(base, key, provider = 'glm') {
+  const id = normalizeProvider(provider);
+  cache.set(id, key);
+  await persist(base, id);
 }
-
-function get() { return cached; }
-function has() { return cached.length > 0; }
-
+async function clear(base, provider = 'glm') {
+  const id = normalizeProvider(provider);
+  cache.delete(id);
+  await fs.rm(filePath(base, id), { force: true });
+}
+function get(provider = 'glm') { return cache.get(normalizeProvider(provider)) || ''; }
+function has(provider = 'glm') { return get(provider).length > 0; }
 module.exports = { load, set, clear, get, has };

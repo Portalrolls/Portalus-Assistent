@@ -94,7 +94,7 @@ export function setupIsland() {
   $('#open-sound-settings').title = 'Открыть параметры Windows';
 
   document.addEventListener('portalus-state', event => {
-    const { expanded, miniChatOpen, reminders, capabilities, media, chatBusy } = event.detail;
+    const { expanded, miniChatOpen, miniToolsOpen, reminders, capabilities, media, chatBusy } = event.detail;
     const changed = compact.getAttribute('aria-expanded') !== String(expanded);
     compact.setAttribute('aria-expanded', String(expanded));
     compact.classList.toggle('mini-chat', Boolean(miniChatOpen));

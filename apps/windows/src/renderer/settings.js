@@ -1,3 +1,4 @@
+import { API_PROVIDER_PRESETS } from './api-providers.js';
 import { $, api, action, applyState, applyTheme, getState, setConnection, toast, renderWeather } from './ui.js';
 
 let models = [];
@@ -16,7 +17,7 @@ function setModels(list, selected) {
   document.dispatchEvent(new CustomEvent('portalus-models', { detail: { models: names, selected: selected || '' } }));
 }
 
-const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
+const CONTROL_SELECTORS = ['[name="theme"]', '[name="provider"]', '#accent', '#glass', '#neumorphism', '#reduced-motion', '#motion', '#live-bars', '#reminder-sound', '#hotbar', '#hotbar-magnify', '#auto-hide', '#autostart', '#shortcut', '#ollama-endpoint', '#api-endpoint', '#api-provider', '#image-endpoint', '#model', '#speak-replies', '#weather-city-input'];
 
 function isProtected(input) {
   // Being edited right now, or holding unsaved changes: leave it alone.
@@ -32,6 +33,7 @@ export function syncSettings(prefs) {
     ['autostart', prefs.autostart], ['auto-hide', prefs.autoHide], ['speak-replies', prefs.speakReplies]]) {
     const input = $('#' + id); if (input && !isProtected(input)) input.checked = value;
   }
+  if ($('#api-provider') && !isProtected($('#api-provider'))) $('#api-provider').value = prefs.apiProvider || 'glm';
   for (const [id, value] of [['motion', prefs.motion], ['shortcut', prefs.shortcut], ['ollama-endpoint', prefs.ollamaEndpoint],
     ['api-endpoint', prefs.apiEndpoint], ['image-endpoint', prefs.imageEndpoint], ['model', prefs.model]]) {
     const input = $('#' + id); if (input && !isProtected(input)) input.value = value;
@@ -56,6 +58,7 @@ function readSettings() {
     weatherCity: $('#weather-city-input').value.trim() || prefs.weatherCity || 'Москва',
     autostart: $('#autostart').checked, autoHide: $('#auto-hide').checked, shortcut: $('#shortcut').value,
     provider: provider ? provider.value : prefs.provider || 'ollama',
+    apiProvider: $('#api-provider').value || prefs.apiProvider || 'glm',
     ollamaEndpoint: $('#ollama-endpoint').value.trim(), apiEndpoint: $('#api-endpoint').value.trim(),
     model: $('#model').value,
     imageEndpoint: $('#image-endpoint').value.trim(), speakReplies: $('#speak-replies').checked,
@@ -144,6 +147,10 @@ export function setupSettings() {
       const onChange = () => {
         dirty.add(input);
         applyTheme(readSettings());
+        if (input.id === 'api-provider') {
+          const preset = API_PROVIDER_PRESETS[input.value];
+          if (preset?.endpoint) { $('#api-endpoint').value = preset.endpoint; dirty.add($('#api-endpoint')); }
+        }
         if (input.name === 'provider') {
           $('#provider-ollama').hidden = input.value !== 'ollama';
           $('#provider-api').hidden = input.value !== 'openai';
