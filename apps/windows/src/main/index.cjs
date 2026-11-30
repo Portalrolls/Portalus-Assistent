@@ -30,6 +30,8 @@ let resizeTimer = null;
 let reminderInterval = null;
 let processBusy = false;
 let voiceBusy = false;
+let voiceCallActive = false;
+let voiceCallListening = false;
 let fileBusy = false;
 let screenBusy = false;
 let mediaBusy = false;
@@ -62,7 +64,7 @@ function snapshot() {
     : 'Активная медиасессия Windows не найдена.';
   const lanHost = lanAddress();
   return {
-    expanded, miniChatOpen, miniToolsOpen, prefs, platform: process.platform, packaged: app.isPackaged,
+    expanded, miniChatOpen, miniToolsOpen, voiceCallActive, voiceCallListening, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
     lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider), hasPollinationsKey: credentials.has('pollinations'),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
@@ -355,11 +357,17 @@ async function dispatch(action, data) {
       if (command?.type === 'settings') return { text: 'Открываю настройки Portalus.', navigate: 'settings', command: true };
       if (command?.type === 'clear') { ai.clear(); return { text: 'История очищена.', clear: true, command: true }; }
       if (command?.type === 'search') {
-        const confirmed = await confirmation('Открытие поиска', 'Открыть поиск в браузере?', 'DuckDuckGo получит текст запроса: ' + data.text.slice(0, 500), 'Открыть');
-        if (confirmed) { await openBrowserPage(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); }
-        return { text: confirmed ? 'Поиск открыт в видимом окне Portalus Browser.' : 'Открытие поиска отменено.', command: true };
+        const confirmed = await confirmation('Открытие поиска', 'Открыть поиск в браузере по умолчанию?', 'DuckDuckGo получит текст запроса: ' + data.text.slice(0, 500), 'Открыть');
+        if (confirmed) { await shell.openExternal(command.url); await saveMemory(recordUrl(prefs.memory, command.url)); }
+        return { text: confirmed ? 'Поиск открыт в браузере Windows по умолчанию.' : 'Открытие поиска отменено.', command: true };
       }
+      if (command?.type === 'screen-read') return dispatch('screen.capture', { question: command.question || data.text });
       return ai.chat(data.text);
+    }
+    case 'voice.call.state': {
+      voiceCallActive = data.active; voiceCallListening = data.listening;
+      tray?.setToolTip(voiceCallActive ? (voiceCallListening ? 'Portalus — микрофон активен' : 'Portalus — голосовой ответ') : 'Portalus');
+      emitState(); return { active: voiceCallActive, listening: voiceCallListening };
     }
     case 'voice.speak': {
       if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
@@ -400,6 +408,24 @@ async function dispatch(action, data) {
         const result = await dialog.showOpenDialog(window, { title: 'Разрешить создание новых файлов только в этой папке', properties: ['openDirectory', 'createDirectory'] });
         if (result.canceled) return { cancelled: true };
         await workspace.approve(result.filePaths[0]); emitState(); return { path: workspace.root };
+      } finally { fileBusy = false; }
+    }
+    case 'file.attach': {
+      if (fileBusy) throw new Error('Файловая операция уже идёт.');
+      fileBusy = true;
+      try {
+        const picked = await dialog.showOpenDialog(window, {
+          title: 'Прикрепить текстовый файл',
+          properties: ['openFile'],
+          filters: [{ name: 'Текст и код', extensions: ['txt', 'md', 'json', 'csv', 'log', 'js', 'ts', 'tsx', 'jsx', 'py', 'rs', 'html', 'css', 'xml', 'yaml', 'yml'] }]
+        });
+        if (picked.canceled || !picked.filePaths[0]) return { cancelled: true };
+        const filePath = picked.filePaths[0];
+        const stat = await fs.stat(filePath);
+        if (!stat.isFile() || stat.size > 32 * 1024) throw new Error('Для вложений разрешены текстовые файлы размером до 32 КБ.');
+        const content = await fs.readFile(filePath, 'utf8');
+        if (content.includes(String.fromCharCode(0))) throw new Error('Файл не похож на обычный текст.');
+        return { name: path.basename(filePath).slice(0, 120), content: content.slice(0, 6000), truncated: content.length > 6000 };
       } finally { fileBusy = false; }
     }
     case 'file.create':

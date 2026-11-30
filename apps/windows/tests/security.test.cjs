@@ -131,3 +131,12 @@ test('preload exposes only the compact chat actions used by the island', () => {
     assert.ok(preload.includes("'" + action + "'"));
   }
 });
+
+test('file attach and voice-call status IPC are schema-validated', () => {
+  assert.equal(validateRequest({ action: 'file.attach', data: {} }).action, 'file.attach');
+  assert.deepEqual(validateRequest({ action: 'voice.call.state', data: { active: true, listening: false } }).data, { active: true, listening: false });
+  assert.throws(() => validateRequest({ action: 'voice.call.state', data: { active: 'yes', listening: false } }));
+  const preload = readFileSync(path.join(__dirname, '../src/main/preload.cjs'), 'utf8');
+  assert.ok(preload.includes("'file.attach'"));
+  assert.ok(preload.includes("'voice.call.state'"));
+});

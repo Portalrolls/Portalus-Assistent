@@ -161,6 +161,8 @@ const SCHEMAS = Object.freeze({
   'api.key.set': value => { object(value, ['key', 'providerId']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); if (value.providerId !== undefined && !KEY_PROVIDERS.has(value.providerId)) fail('Неизвестный API-сервис.'); return value.providerId === undefined ? { key } : { key, providerId: value.providerId }; },
   'api.key.clear': value => { object(value, ['providerId']); if (value.providerId !== undefined && !KEY_PROVIDERS.has(value.providerId)) fail('Неизвестный API-сервис.'); return value; },
   'workspace.choose': value => object(value, []),
+  'file.attach': value => object(value, []),
+  'voice.call.state': value => { object(value, ['active', 'listening']); if (typeof value.active !== 'boolean' || typeof value.listening !== 'boolean') fail('Некорректное состояние голосового разговора.'); return value; },
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
   'external.open': value => { object(value, ['url']); text(value.url, 2000); const u = new URL(value.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('Разрешены только HTTP(S) ссылки без credentials.'); return { url: u.href }; },

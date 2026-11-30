@@ -10,3 +10,14 @@ test('image generation requests are recognized without swallowing normal chat', 
   });
   assert.equal(parseCommand('Расскажи, как рисовать лису'), null);
 });
+
+test('screen inspection and saved game launches are recognized', () => {
+  assert.deepEqual(parseCommand('Посмотри экран'), {
+    type: 'screen-read',
+    question: 'Что происходит на экране?'
+  });
+  assert.deepEqual(parseCommand('Запусти игру Minecraft'), {
+    type: 'named-launch',
+    name: 'minecraft'
+  });
+});

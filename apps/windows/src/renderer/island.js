@@ -44,6 +44,15 @@ export function setupIsland() {
   }));
   $('#compact-expand').addEventListener('click', () => action(() => api('toggle')));
   $('#compact-plus').addEventListener('click', () => action(() => api('compact.tools.toggle')));
+  $('#compact-file').addEventListener('click', () => action(async () => {
+    await api('compact.tools.toggle');
+    const file = await api('file.attach');
+    if (file.cancelled) return;
+    const newline = String.fromCharCode(10);
+    const label = '[Файл: ' + file.name + (file.truncated ? ' · показана первая часть' : '') + ']' + newline;
+    compactInput.value = [compactInput.value.trim(), label + file.content].filter(Boolean).join(newline + newline).slice(-8000);
+    compactInput.focus(); toast('Файл прикреплён. Нажмите отправить, чтобы передать его модели.');
+  }));
   $('#compact-voice').addEventListener('click', () => {
     action(() => api('compact.tools.toggle'));
     document.dispatchEvent(new CustomEvent('portalus-voice-call-toggle'));

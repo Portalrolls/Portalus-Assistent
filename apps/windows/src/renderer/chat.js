@@ -21,7 +21,10 @@ function speakText(value) {
   synth.speak(utterance);
 }
 function recognitionConstructor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
-function voiceState(active, listening = false) { document.dispatchEvent(new CustomEvent('portalus-voice-state', { detail: { active, listening } })); }
+function voiceState(active, listening = false) {
+  document.dispatchEvent(new CustomEvent('portalus-voice-state', { detail: { active, listening } }));
+  api('voice.call.state', { active, listening }).catch(() => {});
+}
 function stopVoiceCall() {
   voiceCallActive = false; voiceCallBusy = false; clearTimeout(voiceCallRestart); voiceCallRestart = null;
   const recognition = voiceCallRecognition; voiceCallRecognition = null;
@@ -43,7 +46,9 @@ async function processVoiceTurn(text) {
   const pending = addMessage('assistant', 'Отвечаю…');
   try {
     const result = await api('chat.send', { text });
-    pending.textContent = result.text || 'Готово.'; compactSay(result.text || 'Готово.');
+    pending.textContent = result.text || 'Готово.';
+    if (result.imageDataUrl) { const image = document.createElement('img'); image.className = 'generated-image'; image.alt = 'Изображение, созданное Portalus'; image.loading = 'lazy'; image.src = result.imageDataUrl; pending.append(image); }
+    compactSay(result.text || 'Готово.');
     if (result.navigate) selectTab(result.navigate);
     if (result.text) speakText(result.text);
   } catch (error) { pending.textContent = error.message; toast(error.message, 'error'); }

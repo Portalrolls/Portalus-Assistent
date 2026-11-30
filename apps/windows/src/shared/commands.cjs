@@ -7,6 +7,8 @@ function parseCommand(input) {
   const text = input.trim().toLowerCase().replace(/^portalus[,:]?\s+/, '');
   const image = /^(?:сгенерируй|создай|нарисуй|сделай)\s+(?:мне\s+)?(?:изображение|картинку|рисунок)\s+(.+)$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
   if (image) return { type: 'image-generate', prompt: image[1].slice(0, 2000) };
+  const screen = /^(?:посмотри|проанализируй|прочитай)\s+(?:мой\s+)?экран(?:\s+(.+))?$/iu.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
+  if (screen) return { type: 'screen-read', question: (screen[1] || 'Что происходит на экране?').slice(0, 500) };
   if (/^(?:открой|запусти)\s+браузер$/.test(text)) return { type: 'browser' };
   if (/^(?:прочитай|проанализируй|посмотри)\s+(?:текущую\s+)?(?:страницу|сайт)$/.test(text)) return { type: 'browser-read', question: '' };
   const tab = /^(?:открой|запусти)\s+(?:вкладку|сайт)\s+(https:\/\/[^\s]+)$/i.exec(input.trim().replace(/^portalus[,:]?\s+/i, ''));
@@ -31,6 +33,8 @@ function parseCommand(input) {
   if (rememberApp) return { type: 'remember-app', name: rememberApp[1].trim() };
   const folder = /^(?:открой|покажи)\s+(?:папку\s+)?(.+)$/i.exec(text);
   if (folder && Object.hasOwn(folders, folder[1])) return { type: 'folder', id: folders[folder[1]] };
+  const gameLaunch = /^(?:открой|запусти)\s+(?:игру|приложение)\s+([\p{L}\p{N} _-]{1,40})$/iu.exec(text);
+  if (gameLaunch) return { type: 'named-launch', name: gameLaunch[1].trim() };
   const namedLaunch = /^(?:открой|запусти|open|launch)\s+([\p{L}\p{N} _-]{1,40})$/iu.exec(text);
   if (namedLaunch && !Object.hasOwn(aliases, namedLaunch[1])) return { type: 'named-launch', name: namedLaunch[1].trim() };
   const launch = /^(?:открой|запусти|open|launch)\s+(.+)$/.exec(text);
