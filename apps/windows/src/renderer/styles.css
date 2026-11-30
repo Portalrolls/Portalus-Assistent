@@ -146,7 +146,7 @@ input[type="color"] { padding: 2px; width: 34px; min-height: 28px; height: 28px;
 .compact-expand { color: var(--muted); }
 .compact-tools { position: absolute; z-index: 5; right: 44px; top: 62px; display: flex; gap: 6px; padding: 7px; max-width: calc(100vw - 32px); width: max-content; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
 .compact-tools button { min-height: 32px; padding: 0 10px; font-size: 10px; background: var(--hover); }
-.island.mini-chat { width: min(560px, calc(100vw - 20px)); overflow: visible; }
+.island.mini-chat { width: min(540px, calc(100vw - 20px)); overflow: visible; }
 .island.mini-chat .agent-greeting, .island.mini-chat .compact time, .island.mini-chat .compact-divider { display: none; }
 .island.mini-chat .compact { gap: 8px; padding-left: 9px; }
 .compact[data-ring] .agent-avatar { animation: agent-greet 800ms var(--ease) 2; }

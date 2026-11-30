@@ -69,7 +69,7 @@ function snapshot() {
   return {
     expanded, miniChatOpen, miniToolsOpen, voiceCallActive, voiceCallListening, cursorControlActive, prefs, platform: process.platform, packaged: app.isPackaged,
     shortcutStatus, reminders: reminders.snapshot(), workspace: workspace.root,
-    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider), hasTranscription: Boolean(API_PROVIDERS[prefs.apiProvider]?.transcriptionModels?.length), hasPollinationsKey: credentials.has('pollinations'),
+    lastReminder, chatBusy: ai.chatBusy, hasApiKey: credentials.has(prefs.apiProvider), hasTranscription: Boolean(API_PROVIDERS[prefs.apiProvider]?.transcriptionModels?.length && credentials.has(prefs.apiProvider)), hasPollinationsKey: credentials.has('pollinations'),
     pair: lanHost ? { host: lanHost, device: os.hostname().slice(0, 40), link: 'portalus://pair?host=' + lanHost + '&device=' + encodeURIComponent(os.hostname().slice(0, 40)) } : null,
     weather: weatherService.cached(),
     capabilities: { processes: process.platform === 'win32', voice: process.platform === 'win32', autostart: process.platform === 'win32' && app.isPackaged, media: process.platform === 'win32' },
