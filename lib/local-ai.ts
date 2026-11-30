@@ -1,4 +1,17 @@
 import { validateEndpoint } from './island-core';
+export type ApiProvider = { id: string; label: string; endpoint: string; description: string; examples: string[] };
+export const API_PROVIDERS: ApiProvider[] = [
+  { id: 'glm', label: 'GLM / Z.ai', endpoint: 'https://open.bigmodel.cn/api/paas/v4', description: 'GLM-модели; удобный вариант для общего чата.', examples: ['glm-4.5-flash', 'glm-4.6'] },
+  { id: 'openrouter', label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', description: 'Каталог моделей разных разработчиков через один API-ключ.', examples: ['deepseek/deepseek-chat', 'qwen/qwen3-32b', 'meta-llama/llama-3.3-70b-instruct'] },
+  { id: 'groq', label: 'Groq', endpoint: 'https://api.groq.com/openai/v1', description: 'Быстрый инференс; доступность моделей зависит от аккаунта.', examples: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b'] },
+  { id: 'deepseek', label: 'DeepSeek', endpoint: 'https://api.deepseek.com', description: 'Чат и reasoning-модели DeepSeek.', examples: ['deepseek-chat', 'deepseek-reasoner'] },
+  { id: 'siliconflow', label: 'SiliconFlow', endpoint: 'https://api.siliconflow.com/v1', description: 'Каталог открытых моделей; региональные ограничения возможны.', examples: ['Qwen/Qwen3-32B', 'deepseek-ai/DeepSeek-V3'] },
+  { id: 'together', label: 'Together AI', endpoint: 'https://api.together.xyz/v1', description: 'Хостинг открытых моделей и совместимый API.', examples: ['Qwen/Qwen3-Next-80B-A3B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct-Turbo'] },
+  { id: 'cerebras', label: 'Cerebras', endpoint: 'https://api.cerebras.ai/v1', description: 'Быстрый inference для поддерживаемых моделей.', examples: ['llama-3.3-70b', 'gpt-oss-120b'] },
+  { id: 'mistral', label: 'Mistral', endpoint: 'https://api.mistral.ai/v1', description: 'Модели Mistral и Codestral.', examples: ['mistral-small-latest', 'mistral-large-latest', 'codestral-latest'] },
+  { id: 'custom', label: 'Свой OpenAI API', endpoint: '', description: 'Любой сервис с /models и /chat/completions.', examples: [] },
+];
+
 export type ChatMessage = { role: 'user' | 'assistant'; content: string; image?: string };
 export type MemoryContext = { preferences: string[]; routines: string[]; important: string[] };
 function memoryPrompt(memory?: MemoryContext): string {

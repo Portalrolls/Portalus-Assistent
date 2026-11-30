@@ -8,8 +8,8 @@ import { remainingSeconds, nextAlarm } from './island-core';
 import type { ChatMessage } from './local-ai';
 import { normalizeAssistantMemory, type AssistantMemory } from './assistant-memory';
 
-export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; provider: 'ollama' | 'api'; endpoint: string; apiEndpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
-const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'glass', provider: 'ollama', endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
+export type Settings = { theme: 'dark' | 'light' | 'color'; accent: string; material: 'matte' | 'glass' | 'soft'; provider: 'ollama' | 'api'; apiProvider: string; memoryInCloud: boolean; endpoint: string; apiEndpoint: string; model: string; imageEndpoint: string; voice: boolean; reduceMotion: boolean; background: boolean; startup: boolean };
+const defaults: Settings = { theme: 'dark', accent: '#B8ACFF', material: 'matte', provider: 'ollama', apiProvider: 'glm', memoryInCloud: false, endpoint: 'http://127.0.0.1:11434', apiEndpoint: 'https://open.bigmodel.cn/api/paas/v4', model: '', imageEndpoint: '', voice: false, reduceMotion: false, background: false, startup: false };
 export function palette(settings: Settings) {
   const light = settings.theme === 'light';
   return { background: light ? '#F3F2F6' : '#101114', surface: light ? '#FFFFFF' : settings.theme === 'color' ? '#252335' : '#1B1C21', raised: light ? '#EAE9EF' : '#25262D', text: light ? '#17171D' : '#F6F5FA', muted: light ? '#656572' : '#A1A1B0', border: light ? '#D9D8E2' : '#33343F', accent: settings.accent, onAccent: '#15121E' };
@@ -53,6 +53,8 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
           if (['dark', 'light', 'color'].includes(value.theme)) safe.theme = value.theme;
           if (['matte', 'glass', 'soft'].includes(value.material)) safe.material = value.material;
           if (['ollama', 'api'].includes(value.provider)) safe.provider = value.provider;
+          if (typeof value.apiProvider === 'string' && /^[a-z0-9-]{1,32}$/.test(value.apiProvider)) safe.apiProvider = value.apiProvider;
+          if (typeof value.memoryInCloud === 'boolean') safe.memoryInCloud = value.memoryInCloud;
           if (/^#[0-9a-f]{6}$/i.test(value.accent)) safe.accent = value.accent;
           for (const key of ['endpoint', 'apiEndpoint', 'model', 'imageEndpoint'] as const) if (typeof value[key] === 'string' && value[key].length < 512) safe[key] = value[key];
           for (const key of ['voice', 'reduceMotion', 'background', 'startup'] as const) if (typeof value[key] === 'boolean') safe[key] = value[key];
@@ -71,16 +73,21 @@ export function IslandProvider({ children }: { children: React.ReactNode }) {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { clearInterval(tick); sub.remove(); };
   }, []);
-  function updateApiKey(value: string) {
-    setApiKey(value);
+  function updateApiKey(value: string, providerId = settings.apiProvider) {
+    if (!/^[a-z0-9-]{1,32}$/.test(providerId)) { notify('Некорректный идентификатор API-провайдера.'); return; }
+    if (providerId === settings.apiProvider) setApiKey(value);
     if (Platform.OS === 'web') return;
-    if (value) SecureStore.setItemAsync(KEY_API, value).catch(() => notify('Не удалось сохранить ключ в защищённое хранилище устройства.'));
-    else SecureStore.deleteItemAsync(KEY_API).catch(() => {});
+    const keyName = `${KEY_API}.${providerId}`;
+    if (value) SecureStore.setItemAsync(keyName, value).catch(() => notify('Не удалось сохранить ключ в защищённом хранилище устройства.'));
+    else SecureStore.deleteItemAsync(keyName).catch(() => {});
   }
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-    SecureStore.getItemAsync(KEY_API).then(value => { if (value) setApiKey(value); }).catch(() => {});
-  }, []);
+    if (Platform.OS === 'web') { setApiKey(''); return; }
+    let active = true;
+    setApiKey('');
+    SecureStore.getItemAsync(`${KEY_API}.${settings.apiProvider}`).then(value => { if (active) setApiKey(value || ''); }).catch(() => {});
+    return () => { active = false; };
+  }, [settings.apiProvider]);
   useEffect(() => {
     if (!memoryLoaded) return;
     AsyncStorage.setItem(KEY_MEMORY, JSON.stringify(memory)).catch(() => notify('Не удалось сохранить память.'));
