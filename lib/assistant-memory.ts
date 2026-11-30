@@ -14,6 +14,10 @@ const SECRET_VALUE = /(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[
 const MAX_NOTES = 20;
 const MAX_LENGTH = 240;
 
+function emptyMemory(): AssistantMemory {
+  return { preferences: [], routines: [], important: [] };
+}
+
 function cleanNote(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const note = value.replace(/[\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_LENGTH);
@@ -25,7 +29,7 @@ export function normalizeAssistantMemory(value: unknown): AssistantMemory {
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
-  const result: AssistantMemory = { ...EMPTY_ASSISTANT_MEMORY };
+  const result = emptyMemory();
   for (const category of CATEGORIES) {
     const items = source[category];
     if (!Array.isArray(items)) continue;
@@ -70,5 +74,5 @@ export function removeMemoryNote(
 }
 
 export function clearAssistantMemory(): AssistantMemory {
-  return { ...EMPTY_ASSISTANT_MEMORY };
+  return emptyMemory();
 }
