@@ -118,6 +118,8 @@ function prefs(value) {
   next.imageEndpoint = endpoint(next.imageEndpoint, true);
   text(next.model, 120, 0);
   if (/[\r\n]/.test(next.model)) fail('Некорректное имя модели.');
+  text(next.visionModel, 120, 0);
+  if (/[\r\n]/.test(next.visionModel)) fail('Некорректное имя vision-модели.');
   next.memory = normalizeMemory(next.memory);
   return next;
 }

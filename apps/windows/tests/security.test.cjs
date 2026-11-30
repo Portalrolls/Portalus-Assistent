@@ -162,5 +162,5 @@ test('settings accept an optional vision model and reject multiline IDs', () => 
   const defaults = require('../src/shared/security.cjs').DEFAULT_PREFS;
   const valid = validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'qwen/qwen2.5-vl-72b-instruct' } });
   assert.equal(valid.data.visionModel, 'qwen/qwen2.5-vl-72b-instruct');
-  assert.throws(() => validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'model\\nother' } }));
+  assert.throws(() => validateRequest({ action: 'settings.save', data: { ...defaults, visionModel: 'model' + String.fromCharCode(10) + 'other' } }));
 });
