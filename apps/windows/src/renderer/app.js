@@ -8,7 +8,6 @@ import { setupIsland, refreshCompact } from './island.js';
 
 applyIcons();
 setupChat(); setupTools(); setupSettings(); setupHome(); setupIsland();
-$('#compact').addEventListener('click', () => action(() => api('toggle')));
 $('#collapse').addEventListener('click', () => action(() => api('toggle')));
 $('#hide').addEventListener('click', () => action(() => api('hide')));
 document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));

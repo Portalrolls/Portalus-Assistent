@@ -49,7 +49,11 @@ const LIFT = 9;
 let pointerX = -1;
 const current = new Map();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let magnifyFrame = 0;
+function scheduleMagnify() { if (!magnifyFrame) magnifyFrame = requestAnimationFrame(magnifyTick); }
 function magnifyTick() {
+  magnifyFrame = 0;
+  let moving = false;
   for (const [id, node] of nodes) {
     const rect = node.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
@@ -61,17 +65,20 @@ function magnifyTick() {
     const previous = current.get(id) || { scale: 1, lift: 0 };
     const scale = noMotion ? 1 : previous.scale + (targetScale - previous.scale) * .28;
     const lift = noMotion ? 0 : previous.lift + (targetLift - previous.lift) * .28;
+    if (Math.abs(scale - targetScale) > .002 || Math.abs(lift - targetLift) > .08) moving = true;
     current.set(id, { scale, lift });
     node.style.transform = `translateY(${-lift.toFixed(2)}px) scale(${scale.toFixed(3)})`;
     node.style.zIndex = influence > .35 ? '2' : '';
+    node.style.willChange = pointerX >= 0 && !noMotion ? 'transform' : 'auto';
   }
-  requestAnimationFrame(magnifyTick);
+  if (moving) scheduleMagnify();
 }
 
 function applyState(state) {
   if (!state) return;
   if (state.prefs) applyTheme(state.prefs);
   magnify = state.prefs?.hotbarMagnify !== false && !state.prefs?.reducedMotion;
+  if (!magnify) { pointerX = -1; scheduleMagnify(); }
   const media = state.media || {};
   playing = Boolean(media.available && media.playing);
   const mediaButton = nodes.get('media');
@@ -100,11 +107,12 @@ document.getElementById('hb-weather').addEventListener('click', () => action(asy
 document.addEventListener('mousemove', event => {
   const rect = itemsNode.getBoundingClientRect();
   pointerX = event.clientY >= rect.top - 14 && event.clientY <= rect.bottom + 14 ? event.clientX : -1;
-});
-document.addEventListener('mouseleave', () => { pointerX = -1; });
+  scheduleMagnify();
+}, { passive: true });
+document.addEventListener('mouseleave', () => { pointerX = -1; scheduleMagnify(); });
+motionPreference.addEventListener?.('change', () => scheduleMagnify());
 
 buildItems();
-requestAnimationFrame(magnifyTick);
 setInterval(() => {
   if (!timerSeconds) return;
   const badge = nodes.get('timer')?.querySelector('.hb-badge');

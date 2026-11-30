@@ -1,4 +1,4 @@
-import { $, selectTab, selectTool, getState } from './ui.js';
+import { $, api, action, selectTab, selectTool, getState, toast } from './ui.js';
 import { icon } from './icons.js';
 
 let timerLabel;
@@ -27,17 +27,50 @@ export function setupIsland() {
   compact.parentElement.insertBefore(musicWave, compact.nextSibling);
   compact.setAttribute('aria-controls', 'panel');
   compact.setAttribute('aria-expanded', 'false');
-  const context = compact.querySelector('.compact-status');
-  const timerIcon = icon('clock');
-  timerLabel = document.createElement('span');
-  const wave = document.createElement('span');
-  wave.className = 'status-wave';
-  wave.setAttribute('aria-hidden', 'true');
-  wave.replaceChildren(...[0, 1, 2].map(() => document.createElement('i')));
-  context.replaceChildren($('#compact-dot'), timerIcon, timerLabel, wave);
-  context.hidden = true;
-  compact.querySelector('.compact-divider').hidden = true;
-  compact.addEventListener('click', () => { if (latestMedia?.available) selectTool('media'); else if (activeTimer) selectTool('timers'); });
+  const context = $('#agent-greeting');
+  function greetingForTime() {
+    const hour = new Date().getHours();
+    return hour < 6 ? 'Не спится? Чем помочь?' : hour < 12 ? 'Доброе утро! Чем помочь?' : hour < 18 ? 'Привет! Что делаем?' : 'Добрый вечер! Я на связи.';
+  }
+  context.textContent = greetingForTime();
+  const avatar = $('#agent-avatar');
+  const compactForm = $('#compact-chat-form');
+  const compactInput = $('#compact-input');
+  let compactBusy = false;
+  function setMood(emoji, message) { avatar.textContent = emoji; if (message) context.textContent = message.slice(0, 110); }
+  avatar.addEventListener('click', () => action(async () => {
+    await api('compact.chat.open'); compact.classList.add('mini-chat'); compactForm.hidden = false;
+    $('#compact-tools').hidden = true; compactInput.focus();
+  }));
+  $('#compact-expand').addEventListener('click', () => action(() => api('toggle')));
+  $('#compact-plus').addEventListener('click', () => { $('#compact-tools').hidden = !$('#compact-tools').hidden; });
+  $('#compact-voice').addEventListener('click', () => action(async () => {
+    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    selectTab('chat'); $('#listen').click();
+  }));
+  $('#compact-screen').addEventListener('click', () => action(async () => {
+    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    selectTab('chat'); $('#see-screen').click();
+  }));
+  $('#compact-reminder').addEventListener('click', () => action(async () => {
+    await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    selectTool('timers');
+  }));
+  compactForm.addEventListener('submit', async event => {
+    event.preventDefault(); const text = compactInput.value.trim(); if (!text || compactBusy) return;
+    compactBusy = true; compactInput.value = ''; setMood('🤔', 'Думаю…'); $('#compact-send').disabled = true;
+    try {
+      const result = await api('chat.send', { text }); setMood('😊', result.text || 'Готово');
+      document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text: result.text } }));
+    } catch (error) { setMood('😕', error.message); toast(error.message, 'error'); }
+    finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); }
+  });
+  compactInput.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault(); action(() => api('compact.chat.close')); compact.classList.remove('mini-chat');
+      compactForm.hidden = true; $('#compact-tools').hidden = true;
+    }
+  });
 
   function button(label, glyph, callback) {
     const node = document.createElement('button');
@@ -61,19 +94,25 @@ export function setupIsland() {
   $('#open-sound-settings').title = 'Открыть параметры Windows';
 
   document.addEventListener('portalus-state', event => {
-    const { expanded, reminders, capabilities, media } = event.detail;
+    const { expanded, miniChatOpen, reminders, capabilities, media, chatBusy } = event.detail;
     const changed = compact.getAttribute('aria-expanded') !== String(expanded);
     compact.setAttribute('aria-expanded', String(expanded));
+    compact.classList.toggle('mini-chat', Boolean(miniChatOpen));
+    compactForm.hidden = !miniChatOpen;
+    if (!miniChatOpen) $('#compact-tools').hidden = true;
+    if (chatBusy) setMood('🤔', 'Думаю…');
     if (changed && document.hasFocus()) (expanded ? $('#collapse') : compact).focus({ preventScroll: true });
     voice.disabled = !capabilities.voice;
     activeTimer = reminders.reduce((soonest, row) => row.kind === 'timer' && (!soonest || row.dueAt < soonest.dueAt) ? row : soonest, null);
     latestMedia = media || null;
+    if (!chatBusy && !miniChatOpen) setMood('🙂', greetingForTime());
     refreshCompact(latestMedia);
   });
   document.addEventListener('portalus-compact-message', event => {
     const text = String(event.detail?.text || '').replace(/\s+/g, ' ').trim();
     if (!text) return;
     assistantLine = text.slice(0, 150);
+    setMood('😊', assistantLine);
     assistantLineUntil = Date.now() + 9000;
     refreshCompact(latestMedia);
   });
@@ -99,9 +138,9 @@ export function refreshCompact(media = latestMedia) {
   if (!showAssistant) assistantLine = '';
   const liveBars = getState()?.prefs.liveBars !== false;
   const playing = Boolean(media?.playing && hasMedia);
-  $('.compact-status').hidden = !showAssistant && !seconds && !hasMedia;
-  const text = showAssistant ? assistantLine : hasMedia ? playingTitle : seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
-  if (timerLabel.textContent !== text) timerLabel.textContent = text;
+  const text = showAssistant ? assistantLine : greetingForTime();
+  if (!$('#compact-chat-form').hidden && $('#compact-input') === document.activeElement) return;
+  if ($('#agent-greeting').textContent !== text) $('#agent-greeting').textContent = text;
   compactNode?.setAttribute('data-state', showAssistant ? 'assistant' : hasMedia ? 'music' : seconds ? 'timer' : 'idle');
   if (musicWave) musicWave.hidden = !playing || showAssistant || !liveBars;
 }

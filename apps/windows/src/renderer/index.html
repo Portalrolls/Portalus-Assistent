@@ -11,13 +11,24 @@
 </head>
 <body data-theme="black" data-motion="springy">
   <main id="island" class="island" aria-label="Portalus Island">
-    <button id="compact" class="compact" type="button" title="Развернуть Portalus Island" aria-label="Развернуть Portalus Island">
-      <span class="brand-mark" data-icon="portal"></span>
+    <div id="compact" class="compact" role="group" aria-label="Portalus quick assistant" aria-controls="panel" aria-expanded="false">
+      <button id="agent-avatar" class="agent-avatar" type="button" title="Открыть быстрый чат" aria-label="Открыть чат с Portalus">🙂</button>
+      <span id="agent-greeting" class="agent-greeting">Привет! Чем помочь?</span>
       <time id="compact-clock">--:--</time>
       <span class="compact-divider"></span>
-      <span class="compact-status"><span id="compact-dot" class="status-dot"></span>Portalus</span>
-      <span data-icon="chevron-down" class="compact-chevron"></span>
-    </button>
+      <form id="compact-chat-form" class="compact-chat" hidden>
+        <button id="compact-plus" class="compact-tool-button" type="button" aria-label="Дополнительные действия" title="Голос и инструменты">+</button>
+        <label class="sr-only" for="compact-input">Сообщение Portalus</label>
+        <input id="compact-input" type="text" maxlength="8000" autocomplete="off" placeholder="Спросите Portalus…" />
+        <button id="compact-send" class="compact-send" type="submit" aria-label="Отправить сообщение" title="Отправить"><span data-icon="send"></span></button>
+      </form>
+      <button id="compact-expand" class="compact-expand" type="button" title="Открыть полный Portalus" aria-label="Открыть полный Portalus"><span data-icon="chevron-down"></span></button>
+      <div id="compact-tools" class="compact-tools" hidden>
+        <button id="compact-voice" type="button">Голосовой ввод</button>
+        <button id="compact-screen" type="button">Посмотреть экран</button>
+        <button id="compact-reminder" type="button">Напоминание</button>
+      </div>
+    </div>
     <section id="panel" class="panel" hidden>
       <header class="panel-header">
         <div class="brand"><span class="brand-mark" data-icon="portal"></span><div><strong>Portalus <span>Island</span></strong><small id="header-status" hidden></small></div></div>

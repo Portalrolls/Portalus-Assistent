@@ -125,14 +125,32 @@ input[type="color"] { padding: 2px; width: 34px; min-height: 28px; height: 28px;
   border-radius: 36px;
 }
 .compact {
-  width: 100%;
-  height: 54px;
-  min-height: 54px;
-  padding: 0 20px;
-  border-radius: 999px;
-  gap: 13px;
+  position: relative; display: flex; align-items: center;
+  width: 100%; height: 54px; min-height: 54px; padding: 0 10px 0 13px;
+  border-radius: 999px; gap: 10px;
 }
-.compact:hover { background: var(--hover); }
+.agent-avatar {
+  flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px;
+  padding: 0; border-radius: 50%; background: var(--hover); font-size: 19px;
+  transition: transform 180ms var(--ease-soft), background 180ms var(--ease-soft);
+}
+.agent-avatar:hover { background: color-mix(in srgb, var(--accent) 15%, var(--raised)); }
+.agent-greeting { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
+.compact time { font-size: 13px; }
+.compact-chat { display: flex; align-items: center; flex: 1; min-width: 0; gap: 7px; }
+.compact-chat input { min-width: 0; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 12px; background: var(--raised); }
+.compact-tool-button, .compact-send, .compact-expand { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; }
+.compact-tool-button { background: var(--hover); font-size: 20px; color: var(--muted); }
+.compact-send { background: var(--accent); color: var(--accent-ink); }
+.compact-send svg, .compact-expand svg { width: 16px; height: 16px; }
+.compact-expand { color: var(--muted); }
+.compact-tools { position: absolute; z-index: 5; right: 44px; top: 62px; display: flex; gap: 6px; padding: 7px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
+.compact-tools button { min-height: 32px; padding: 0 10px; font-size: 10px; background: var(--hover); }
+.island.mini-chat { width: min(620px, calc(100vw - 20px)); }
+.island.mini-chat .agent-greeting, .island.mini-chat .compact time, .island.mini-chat .compact-divider { display: none; }
+.island.mini-chat .compact { gap: 8px; padding-left: 9px; }
+.compact[data-ring] .agent-avatar { animation: agent-greet 800ms var(--ease) 2; }
+@keyframes agent-greet { 50% { transform: rotate(-9deg) scale(1.08); } }
 .compact[data-ring] { animation: ring-pulse 900ms var(--ease) infinite; }
 @keyframes ring-pulse {
   0%, 100% { transform: scale(1); }
