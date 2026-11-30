@@ -77,6 +77,7 @@ export function setupIsland() {
     finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); }
   });
   compactInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); compactForm.requestSubmit(); return; }
     if (event.key === 'Escape') {
       event.preventDefault(); action(() => api('compact.chat.close')); compact.classList.remove('mini-chat');
       compactForm.hidden = true; $('#compact-tools').hidden = true;
