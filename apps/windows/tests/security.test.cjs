@@ -120,4 +120,5 @@ test('Pollinations is a separately allowed encrypted key slot and image provider
   assert.throws(() => prefs({ ...base, imageProvider: 'unknown' }));
   assert.ok(KEY_PROVIDERS.has('pollinations'));
   assert.equal(validateRequest({ action: 'api.key.set', data: { key: 'pollinations-secret-key', providerId: 'pollinations' } }).data.providerId, 'pollinations');
+  assert.equal(validateRequest({ action: 'api.key.clear', data: { providerId: 'pollinations' } }).data.providerId, 'pollinations');
 });

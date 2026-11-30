@@ -159,7 +159,7 @@ const SCHEMAS = Object.freeze({
   'screen.capture': value => { object(value, ['question']); text(value.question, 2000, 0); return value; },
   'image.generate': value => { object(value, ['prompt']); text(value.prompt, 2000); return value; },
   'api.key.set': value => { object(value, ['key', 'providerId']); const key = text(value.key, 400, 8); if (/\s/.test(key)) fail('Ключ не может содержать пробелы и переводы строк.'); if (value.providerId !== undefined && !KEY_PROVIDERS.has(value.providerId)) fail('Неизвестный API-сервис.'); return value.providerId === undefined ? { key } : { key, providerId: value.providerId }; },
-  'api.key.clear': value => { object(value, ['providerId']); if (value.providerId !== undefined && !Object.hasOwn(API_PROVIDERS, value.providerId)) fail('Неизвестный API-сервис.'); return value; },
+  'api.key.clear': value => { object(value, ['providerId']); if (value.providerId !== undefined && !KEY_PROVIDERS.has(value.providerId)) fail('Неизвестный API-сервис.'); return value; },
   'workspace.choose': value => object(value, []),
   'file.create': value => { object(value, ['name', 'content']); fileName(value.name); text(value.content, 200000, 0); return value; },
   'site.create': value => { object(value, ['name', 'title', 'content']); projectName(value.name); text(value.title, 120); text(value.content, 20000, 0); return value; },
