@@ -149,3 +149,11 @@ test('cursor control requires explicit state and bounded coordinates', () => {
   assert.ok(scriptArgs('pointer').some(value => value.endsWith('pointer.ps1')));
   assert.throws(() => scriptArgs('pointer', ['-Command', 'calc.exe']));
 });
+
+test('legacy Windows SAPI actions are no longer exposed', () => {
+  assert.throws(() => validateRequest({ action: 'voice.speak', data: { text: 'hello' } }));
+  assert.throws(() => validateRequest({ action: 'voice.listen', data: {} }));
+  const preload = readFileSync(path.join(__dirname, '../src/main/preload.cjs'), 'utf8');
+  assert.ok(!preload.includes("'voice.speak'"));
+  assert.ok(!preload.includes("'voice.listen'"));
+});

@@ -488,10 +488,6 @@ async function dispatch(action, data) {
       tray?.setToolTip(cursorControlActive ? 'Portalus — управление курсором включено' : voiceCallActive ? (voiceCallListening ? 'Portalus — микрофон активен' : 'Portalus — голосовой ответ') : 'Portalus');
       emitState(); return { active: voiceCallActive, listening: voiceCallListening };
     }
-    case 'voice.speak': {
-      if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
-      voiceBusy = true; try { return await windows.run('speak', [], { text: data.text }, 120000); } finally { voiceBusy = false; }
-    }
     case 'voice.transcribe': {
       // Recorded in the renderer (MediaRecorder), decoded in main, sent only to
       // the configured OpenAI-compatible provider. Audio is never stored on disk.
@@ -499,15 +495,6 @@ async function dispatch(action, data) {
       voiceBusy = true;
       try { return { text: await OpenAICompat.transcribe({ ...prefs, apiKey: credentials.get(prefs.apiProvider) }, data.audio, data.mime) }; }
       finally { voiceBusy = false; }
-    }
-    case 'voice.listen': {
-      windows.requireWindows();
-      if (voiceBusy) throw new Error('Голосовая операция уже идёт.');
-      voiceBusy = true;
-      try {
-        if (!await confirmation('Голосовой ввод', 'Включить микрофон на одну фразу?', 'Windows SAPI использует микрофон по умолчанию до 12 секунд ожидания. Аудио не сохраняется. Язык зависит от установленного распознавателя Windows. Текст появится в поле и не отправится автоматически.', 'Начать')) return { cancelled: true };
-        return await windows.run('listen', [], null, 25000);
-      } finally { voiceBusy = false; }
     }
     case 'screen.capture': {
       if (screenBusy) throw new Error('Анализ экрана уже выполняется.');

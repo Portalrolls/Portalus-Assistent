@@ -36,7 +36,9 @@
     "files": [
       "src/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!src/platform/speak.ps1",
+      "!src/platform/listen.ps1"
     ],
     "win": {
       "target": [

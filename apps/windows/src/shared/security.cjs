@@ -147,7 +147,6 @@ const SCHEMAS = Object.freeze({
   'chat.send': value => { object(value, ['text']); text(value.text, 8000); return value; },
   'chat.clear': value => object(value, []),
   'voice.speak': value => { object(value, ['text']); text(value.text, 8000); return value; },
-  'voice.listen': value => object(value, []),
   'voice.transcribe': value => {
     object(value, ['audio', 'mime']);
     const audio = text(value.audio, 16 * 1024 * 1024);

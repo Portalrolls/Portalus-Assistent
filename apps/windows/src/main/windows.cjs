@@ -6,7 +6,7 @@ const { ChordDetector } = require('../shared/chord.cjs');
 const { APP_IDS } = require('../shared/security.cjs');
 const SYSTEM_NAMES = new Set(['system', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass', 'winlogon', 'svchost', 'dwm', 'memory compression', 'secure system']);
 const FOLDER_NAMES = Object.freeze({ downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', music: 'Music' });
-const SCRIPTS = Object.freeze(['processes', 'terminate', 'speak', 'listen', 'chord', 'media', 'pointer']);
+const SCRIPTS = Object.freeze(['processes', 'terminate', 'chord', 'media', 'pointer']);
 function systemPaths(root = process.env.SystemRoot || 'C:\\Windows') {
   return {
     powershell: path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
