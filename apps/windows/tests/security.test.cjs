@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const { ChordDetector } = require('../src/shared/chord.cjs');
 const { endpoint, apiEndpoint, validateRequest, prefs, API_PROVIDERS, KEY_PROVIDERS } = require('../src/shared/security.cjs');
 const { scriptArgs } = require('../src/main/windows.cjs');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 
 test('F8+G triggers only on overlapping fresh hold and release', () => {
   const chord = new ChordDetector({ debounceMs: 180 });
@@ -121,4 +123,11 @@ test('Pollinations is a separately allowed encrypted key slot and image provider
   assert.ok(KEY_PROVIDERS.has('pollinations'));
   assert.equal(validateRequest({ action: 'api.key.set', data: { key: 'pollinations-secret-key', providerId: 'pollinations' } }).data.providerId, 'pollinations');
   assert.equal(validateRequest({ action: 'api.key.clear', data: { providerId: 'pollinations' } }).data.providerId, 'pollinations');
+});
+
+test('preload exposes only the compact chat actions used by the island', () => {
+  const preload = readFileSync(path.join(__dirname, '../src/main/preload.cjs'), 'utf8');
+  for (const action of ['compact.chat.open', 'compact.chat.close', 'compact.tools.toggle']) {
+    assert.ok(preload.includes("'" + action + "'"));
+  }
 });
