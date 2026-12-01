@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -104,15 +104,20 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.muted} {...props} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }} style={[{ minWidth: 0, minHeight: 48, color: colors.text, borderColor: focused ? colors.text : colors.border, borderWidth: 1, borderRadius: RADIUS.control, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, backgroundColor: colors.background }, props.style]} />;
 }
 
-export function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+export function Shell({ title, children, footer }: { title: string; children: React.ReactNode; footer?: React.ReactNode }) {
   const { colors, notice, notify } = useIsland();
   const insets = useSafeAreaInsets();
   const id = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  return <View style={{ flex: 1, backgroundColor: colors.background }}><GlassFinish id={`shell-${id}`} ambient /><ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} contentContainerStyle={{ paddingTop: Math.max(insets.top, 20) + 14, paddingHorizontal: 22, paddingBottom: 32, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}><Text accessibilityRole="header" style={{ color: colors.text, fontSize: 32, lineHeight: 39, flexShrink: 1, fontWeight: '600', letterSpacing: -.8 }}>{title}</Text><View style={{ width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}><PortalusIcon name="island" size={25} color={colors.accent} /></View></View>
-    {notice !== '' && <Pressable accessibilityRole="button" accessibilityLabel="Закрыть сообщение" onPress={() => notify('')} style={{ backgroundColor: colors.raised, padding: 16, borderRadius: RADIUS.card, flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}><View style={{ flex: 1 }}><Label size={13}>{notice}</Label></View><PortalusIcon name="close" color={colors.muted} size={18} /></Pressable>}
-    {children}
-  </ScrollView></View>;
+  return <View style={{ flex: 1, backgroundColor: colors.background }}><GlassFinish id={`shell-${id}`} ambient />
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} contentContainerStyle={{ paddingTop: Math.max(insets.top, 20) + 14, paddingHorizontal: 22, paddingBottom: footer ? 14 : 32, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}><Text accessibilityRole="header" style={{ color: colors.text, fontSize: 32, lineHeight: 39, flexShrink: 1, fontWeight: '600', letterSpacing: -.8 }}>{title}</Text><View style={{ width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}><PortalusIcon name="island" size={25} color={colors.accent} /></View></View>
+        {notice !== '' && <Pressable accessibilityRole="button" accessibilityLabel="Закрыть сообщение" onPress={() => notify('')} style={{ backgroundColor: colors.raised, padding: 16, borderRadius: RADIUS.card, flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}><View style={{ flex: 1 }}><Label size={13}>{notice}</Label></View><PortalusIcon name="close" color={colors.muted} size={18} /></Pressable>}
+        {children}
+      </ScrollView>
+      {footer ? <View style={{ paddingHorizontal: 22, paddingTop: 8, paddingBottom: 8, backgroundColor: colors.background }}>{footer}</View> : null}
+    </KeyboardAvoidingView>
+  </View>;
 }
 
 export const styles = StyleSheet.create({ card: { padding: 18, gap: 14, borderRadius: RADIUS.card, borderWidth: 1 }, row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, heading: { fontWeight: '600', letterSpacing: -.3 }, divider: { height: 1, marginVertical: 2 } });
