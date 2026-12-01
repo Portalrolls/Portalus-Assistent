@@ -51,7 +51,7 @@ export function setupIsland() {
   function setMood(emoji, message) { avatar.textContent = emoji; if (message) context.textContent = message.slice(0, 110); }
   avatar.addEventListener('click', () => action(async () => {
     await api('compact.chat.open'); compact.classList.add('mini-chat'); compactForm.hidden = false;
-    $('#compact-tools').hidden = true; compactInput.focus();
+    $('#compact-tools').hidden = true; compactInput.focus(); resizeCompactInput();
   }));
   $('#compact-expand').addEventListener('click', () => action(() => api('toggle')));
   $('#compact-plus').addEventListener('click', () => action(() => api('compact.tools.toggle')));
@@ -62,7 +62,7 @@ export function setupIsland() {
     const newline = String.fromCharCode(10);
     const label = '[Файл: ' + file.name + (file.truncated ? ' · показана первая часть' : '') + ']' + newline;
     compactInput.value = [compactInput.value.trim(), label + file.content].filter(Boolean).join(newline + newline).slice(-8000);
-    compactInput.focus(); toast('Файл прикреплён. Нажмите отправить, чтобы передать его модели.');
+    compactInput.focus(); resizeCompactInput(); toast('Файл прикреплён. Нажмите отправить, чтобы передать его модели.');
   }));
   $('#compact-voice').addEventListener('click', () => {
     action(() => api('compact.tools.toggle'));
