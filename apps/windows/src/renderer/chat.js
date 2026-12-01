@@ -254,7 +254,7 @@ function openPopover(open) {
 }
 function setupModelPicker() {
   document.querySelectorAll('[data-prompt]').forEach(button => button.addEventListener('click', () => {
-    const input = $('#chat-input'); input.value = button.dataset.prompt; input.focus();
+    const input = $('#chat-input'); input.value = button.dataset.prompt; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus();
   }));
   $('#model-picker-button').addEventListener('click', () => openPopover($('#model-popover').hidden));
   document.addEventListener('click', event => {
@@ -313,13 +313,21 @@ function setupModelPicker() {
 }
 export function setupChat() {
   setupModelPicker();
+  const chatInput = $('#chat-input');
+  function resizeChatInput() {
+    chatInput.style.height = 'auto';
+    const height = Math.min(160, Math.max(48, chatInput.scrollHeight));
+    chatInput.style.height = height + 'px';
+    chatInput.style.overflowY = chatInput.scrollHeight > 160 ? 'auto' : 'hidden';
+  }
+  chatInput.addEventListener('input', resizeChatInput);
   $('#chat-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
     const text = $('#chat-input').value.trim(); if (!text) return;
     busy = true;
     const epoch = chatEpoch;
-    $('#chat-input').value = ''; addMessage('user', text);
+    chatInput.value = ''; resizeChatInput(); addMessage('user', text);
     const pending = addMessage('assistant', 'Отвечаю…');
     $('#send-chat').disabled = true;
     try {
@@ -375,7 +383,7 @@ export function setupChat() {
     recognition.lang = 'ru-RU'; recognition.continuous = false; recognition.interimResults = false; recognition.maxAlternatives = 1;
     recognition.onresult = event => {
       const transcript = Array.from(event.results || []).map(result => result[0]?.transcript || '').join(' ').trim();
-      if (transcript) { const input = $('#chat-input'); input.value = ((input.value ? input.value + ' ' : '') + transcript).slice(0, 8000); input.focus(); toast('Диктовка готова. Проверьте текст перед отправкой.'); }
+      if (transcript) { const input = $('#chat-input'); input.value = ((input.value ? input.value + ' ' : '') + transcript).slice(0, 8000); input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); toast('Диктовка готова. Проверьте текст перед отправкой.'); }
     };
     recognition.onerror = event => { if (event.error !== 'no-speech' && event.error !== 'aborted') toast('Распознавание речи: ' + event.error, 'error'); };
     recognition.onend = () => { if (browserRecognition === recognition) { browserRecognition = null; setRecording(false); } };
@@ -430,6 +438,7 @@ export function setupChat() {
       if (!result.text) { toast('Речь не распознана.'); return; }
       const input = $('#chat-input');
       input.value = ((input.value ? input.value + ' ' : '') + result.text).slice(0, 8000);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
       input.focus();
       toast('Диктовка готова. Проверьте текст перед отправкой.');
     } catch (error) { throw error; }

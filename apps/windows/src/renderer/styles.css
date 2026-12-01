@@ -317,7 +317,7 @@ input[type="color"] { padding: 2px; width: 34px; min-height: 28px; height: 28px;
 .message-tools button { width: 32px; min-width: 32px; min-height: 32px; height: 32px; }
 .message-tools svg { width: 15px; }
 .chat-composer { border: 1px solid var(--line); border-radius: 20px; background: var(--raised); padding: 7px 9px; flex-shrink: 0; }
-.chat-composer textarea { border: 0; background: none; min-height: 48px; max-height: 100px; resize: none; padding: 5px; font-size: 13px; }
+.chat-composer textarea { box-sizing: border-box; border: 0; background: none; min-height: 48px; max-height: 160px; resize: none; overflow-x: hidden; overflow-y: hidden; padding: 5px; font-size: 13px; line-height: 19px; }
 .chat-composer textarea:focus-visible { outline-offset: 0; }
 .composer-actions { display: flex; gap: 6px; align-items: center; }
 .composer-spring { flex: 1; }
