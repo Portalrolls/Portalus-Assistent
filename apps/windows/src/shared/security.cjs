@@ -128,6 +128,7 @@ const SCHEMAS = Object.freeze({
   'toggle': value => object(value, []),
   'compact.chat.open': value => object(value, []),
   'compact.chat.close': value => object(value, []),
+  'compact.chat.resize': value => { object(value, ['height']); integer(value.height, 76, 164); return value; },
   'compact.tools.toggle': value => object(value, []),
   'hide': value => object(value, []),
   'settings.save': value => prefs(value),

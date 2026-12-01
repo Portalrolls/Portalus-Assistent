@@ -138,7 +138,7 @@ input[type="color"] { padding: 2px; width: 34px; min-height: 28px; height: 28px;
 .agent-greeting { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
 .compact time { font-size: 13px; }
 .compact-chat { display: flex; align-items: center; flex: 1; min-width: 0; gap: 7px; }
-.compact-chat textarea { min-width: 0; height: 36px; min-height: 36px; max-height: 72px; padding: 8px 12px; border-radius: 18px; font-size: 12px; line-height: 18px; resize: none; overflow: auto; background: var(--raised); }
+.compact-chat textarea { box-sizing: border-box; min-width: 0; height: 36px; min-height: 36px; max-height: 124px; padding: 8px 12px; border-radius: 16px; font-size: 12px; line-height: 18px; resize: none; overflow-x: hidden; overflow-y: auto; background: var(--raised); }
 .compact-tool-button, .compact-send, .compact-expand { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; }
 .compact-tool-button { background: var(--hover); font-size: 20px; color: var(--muted); }
 .compact-send { background: var(--accent); color: var(--accent-ink); }
@@ -146,9 +146,11 @@ input[type="color"] { padding: 2px; width: 34px; min-height: 28px; height: 28px;
 .compact-expand { color: var(--muted); }
 .compact-tools { position: absolute; z-index: 5; right: 44px; top: 62px; display: flex; gap: 6px; padding: 7px; max-width: calc(100vw - 32px); width: max-content; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
 .compact-tools button { min-height: 32px; padding: 0 10px; font-size: 10px; background: var(--hover); }
-.island.mini-chat { width: min(540px, calc(100vw - 20px)); overflow: visible; }
+.island.mini-chat { width: min(620px, calc(100vw - 20px)); height: auto; min-height: 54px; max-height: 164px; overflow: visible; }
 .island.mini-chat .agent-greeting, .island.mini-chat .compact time, .island.mini-chat .compact-divider { display: none; }
-.island.mini-chat .compact { gap: 8px; padding-left: 9px; }
+.island.mini-chat .compact { height: auto; min-height: 52px; padding: 8px 8px 8px 9px; gap: 8px; align-items: center; }
+.island.mini-chat .compact-chat { align-items: stretch; }
+.island.mini-chat .compact-chat textarea { align-self: center; }
 .compact[data-ring] .agent-avatar { animation: agent-greet 800ms var(--ease) 2; }
 @keyframes agent-greet { 50% { transform: rotate(-9deg) scale(1.08); } }
 .compact[data-ring] { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }

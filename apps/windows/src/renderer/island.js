@@ -37,6 +37,17 @@ export function setupIsland() {
   const compactForm = $('#compact-chat-form');
   const compactInput = $('#compact-input');
   let compactBusy = false;
+  let lastCompactWindowHeight = 76;
+  function resizeCompactInput() {
+    compactInput.style.height = 'auto';
+    const fieldHeight = Math.min(124, Math.max(36, compactInput.scrollHeight));
+    compactInput.style.height = fieldHeight + 'px';
+    const windowHeight = fieldHeight + 40;
+    if (windowHeight !== lastCompactWindowHeight) {
+      lastCompactWindowHeight = windowHeight;
+      api('compact.chat.resize', { height: windowHeight }).catch(error => toast(error.message, 'error'));
+    }
+  }
   function setMood(emoji, message) { avatar.textContent = emoji; if (message) context.textContent = message.slice(0, 110); }
   avatar.addEventListener('click', () => action(async () => {
     await api('compact.chat.open'); compact.classList.add('mini-chat'); compactForm.hidden = false;
@@ -67,20 +78,21 @@ export function setupIsland() {
   }));
   compactForm.addEventListener('submit', async event => {
     event.preventDefault(); const text = compactInput.value.trim(); if (!text || compactBusy) return;
-    compactBusy = true; compactInput.value = ''; setMood('🤔', 'Думаю…'); $('#compact-send').disabled = true;
+    compactBusy = true; compactInput.value = ''; resizeCompactInput(); setMood('🤔', 'Думаю…'); $('#compact-send').disabled = true;
     try {
       const result = await api('chat.send', { text });
       if (result.imageDataUrl) { await api('toggle'); document.dispatchEvent(new CustomEvent('portalus-compact-image', { detail: result })); }
       setMood(result.imageDataUrl ? '🎨' : '😊', result.text || 'Готово');
       document.dispatchEvent(new CustomEvent('portalus-compact-message', { detail: { text: result.text, image: Boolean(result.imageDataUrl) } }));
     } catch (error) { setMood('😕', error.message); toast(error.message, 'error'); }
-    finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); }
+    finally { compactBusy = false; $('#compact-send').disabled = false; compactInput.focus(); resizeCompactInput(); }
   });
+  compactInput.addEventListener('input', resizeCompactInput);
   compactInput.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); compactForm.requestSubmit(); return; }
     if (event.key === 'Escape') {
       event.preventDefault(); action(() => api('compact.chat.close')); compact.classList.remove('mini-chat');
-      compactForm.hidden = true; $('#compact-tools').hidden = true;
+      compactForm.hidden = true; $('#compact-tools').hidden = true; compactInput.value = ''; compactInput.style.height = '36px'; lastCompactWindowHeight = 76;
     }
   });
 

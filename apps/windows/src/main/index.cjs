@@ -111,7 +111,7 @@ function positionWindow(isExpanded, reposition = true) {
   if (!window || window.isDestroyed()) return;
   const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
   const area = display.workArea;
-  const width = Math.min(isExpanded ? 720 : miniChatOpen ? 560 : 320, area.width - 16);
+  const width = Math.min(isExpanded ? 720 : miniChatOpen ? 640 : 320, area.width - 16);
   const height = Math.min(isExpanded ? 674 : miniToolsOpen ? 140 : 76, area.height - 16);
   window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
 }

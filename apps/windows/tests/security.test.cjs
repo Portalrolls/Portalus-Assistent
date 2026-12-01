@@ -169,3 +169,10 @@ test('Windows adapter no longer contains legacy SAPI speech paths', () => {
   const source = readFileSync(path.join(__dirname, '../src/main/windows.cjs'), 'utf8');
   assert.ok(!source.includes('SAPI'));
 });
+
+test('compact chat resize accepts a safe dynamic height only', () => {
+  assert.equal(validateRequest({ action: 'compact.chat.resize', data: { height: 76 } }).data.height, 76);
+  assert.equal(validateRequest({ action: 'compact.chat.resize', data: { height: 164 } }).data.height, 164);
+  assert.throws(() => validateRequest({ action: 'compact.chat.resize', data: { height: 165 } }));
+  assert.throws(() => validateRequest({ action: 'compact.chat.resize', data: { height: 'auto' } }));
+});
