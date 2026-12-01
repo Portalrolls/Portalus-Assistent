@@ -23,6 +23,7 @@ let tray = null;
 let expanded = false;
 let miniChatOpen = false;
 let miniToolsOpen = false;
+let miniChatHeight = 76;
 let quitting = false;
 let prefs = { ...DEFAULT_PREFS };
 let shortcutStatus = 'Сочетание ещё не настроено';
@@ -112,7 +113,8 @@ function positionWindow(isExpanded, reposition = true) {
   const display = reposition ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(window.getBounds());
   const area = display.workArea;
   const width = Math.min(isExpanded ? 720 : miniChatOpen ? 640 : 320, area.width - 16);
-  const height = Math.min(isExpanded ? 674 : miniToolsOpen ? 140 : 76, area.height - 16);
+  const compactHeight = miniChatOpen ? Math.max(miniToolsOpen ? 140 : 76, miniChatHeight) : miniToolsOpen ? 140 : 76;
+  const height = Math.min(isExpanded ? 674 : compactHeight, area.height - 16);
   window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 8, width, height });
 }
 function stopDockAnim() { clearInterval(dockAnim); dockAnim = null; }
@@ -171,25 +173,30 @@ function showIsland(next = !expanded, focus = true) {
   clearTimeout(resizeTimer);
   stopDockAnim();
   docked = false; dockZone = null; idleSince = Date.now();
-  expanded = next;
+  expanded = Boolean(next);
   miniChatOpen = false;
   miniToolsOpen = false;
+  miniChatHeight = 76;
+  window.setAlwaysOnTop(true, 'floating');
   if (expanded) positionWindow(true);
   emitState();
-  if (expanded && focus) window.show();
+  if (expanded && focus) { window.show(); window.focus(); }
   else window.showInactive();
   if (!expanded) resizeTimer = setTimeout(() => positionWindow(false, false), prefs.reducedMotion ? 0 : 270);
+}
+function toggleIslandFromShortcut() {
+  showIsland(!window?.isVisible() || !expanded, true);
 }
 function setupShortcut() {
   globalShortcut.unregisterAll();
   windows.stopChord();
+  const fallbackRegistered = globalShortcut.register('CommandOrControl+Shift+Space', toggleIslandFromShortcut);
   if (prefs.shortcut === 'F8+G') {
-    if (process.platform !== 'win32') shortcutStatus = 'F8+G работает только в Windows; используйте трей.';
-    else windows.startChord(() => showIsland(window?.isVisible() ? !expanded : true), status => { shortcutStatus = status; emitState(); });
-  } else {
-    const registered = globalShortcut.register('CommandOrControl+Shift+Space', () => showIsland(window?.isVisible() ? !expanded : true));
-    shortcutStatus = registered ? 'Ctrl+Shift+Space · зарегистрировано' : 'Сочетание занято. Откройте остров из трея.';
+    if (process.platform === 'win32') windows.startChord(toggleIslandFromShortcut, status => { shortcutStatus = status + (fallbackRegistered ? ' · Ctrl+Shift+Space также доступно' : ''); emitState(); });
+    else shortcutStatus = 'F8+G доступно только в Windows; используйте Ctrl+Shift+Space или трей.';
   }
+  if (prefs.shortcut === 'Ctrl+Shift+Space') shortcutStatus = fallbackRegistered ? 'Ctrl+Shift+Space · зарегистрировано' : 'Сочетание занято. Откройте остров из трея.';
+  if (prefs.shortcut === 'F8+G' && !fallbackRegistered) shortcutStatus += ' · резервное сочетание занято';
   emitState();
 }
 async function loadPrefs() {
@@ -347,13 +354,18 @@ async function dispatch(action, data) {
     case 'toggle': showIsland(); return snapshot();
     case 'compact.chat.open': {
       if (expanded) return { open: false, expanded: true };
-      miniChatOpen = true; miniToolsOpen = false; positionWindow(false); window.show(); window.focus(); emitState(); return { open: true };
+      miniChatOpen = true; miniToolsOpen = false; miniChatHeight = 76; positionWindow(false, false); window.show(); window.focus(); emitState(); return { open: true };
+    }
+    case 'compact.chat.resize': {
+      miniChatHeight = Math.max(76, Math.min(164, data.height));
+      if (miniChatOpen) positionWindow(false, false);
+      return { height: miniChatHeight };
     }
     case 'compact.chat.close': {
-      miniChatOpen = false; miniToolsOpen = false; positionWindow(false); window.showInactive(); emitState(); return { open: false };
+      miniChatOpen = false; miniToolsOpen = false; miniChatHeight = 76; positionWindow(false, false); window.showInactive(); emitState(); return { open: false };
     }
     case 'compact.tools.toggle': {
-      miniChatOpen = true; miniToolsOpen = !miniToolsOpen; positionWindow(false); window.showInactive(); emitState(); return { open: miniToolsOpen };
+      miniChatOpen = true; miniToolsOpen = !miniToolsOpen; positionWindow(false, false); window.showInactive(); emitState(); return { open: miniToolsOpen };
     }
     case 'hide': miniChatOpen = false; miniToolsOpen = false; window.hide(); emitState(); return null;
     case 'settings.save': return savePrefs(data);

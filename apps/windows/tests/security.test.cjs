@@ -176,3 +176,10 @@ test('compact chat resize accepts a safe dynamic height only', () => {
   assert.throws(() => validateRequest({ action: 'compact.chat.resize', data: { height: 165 } }));
   assert.throws(() => validateRequest({ action: 'compact.chat.resize', data: { height: 'auto' } }));
 });
+
+test('Windows island always registers a reliable fallback shortcut', () => {
+  const source = readFileSync(path.join(__dirname, '../src/main/index.cjs'), 'utf8');
+  assert.ok(source.includes("globalShortcut.register('CommandOrControl+Shift+Space', toggleIslandFromShortcut)"));
+  assert.ok(source.includes('function toggleIslandFromShortcut()'));
+  assert.ok(source.includes("case 'compact.chat.resize':"));
+});
