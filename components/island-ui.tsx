@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useIsland } from '@/lib/island-store';
+import { LiquidPlate } from './liquid-plate';
 import { PortalusIcon, type IconName } from './portalus-icon';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -44,7 +45,7 @@ export function Label({ children, muted = false, size = 15, style }: { children:
   return <Text style={[{ color: muted ? colors.muted : colors.text, fontSize: size, lineHeight: size * 1.45 }, style]}>{children}</Text>;
 }
 
-// The shared canvas supplies the light. Chromatic color is restricted to the upper bevel.
+// Quiet highlights on supporting panels; optical artwork is reserved for the hero and dock.
 export function GlassFinish({ id, ambient = false }: { id: string; ambient?: boolean }) {
   const { settings } = useIsland();
   if (settings.material !== 'glass') return null;
@@ -64,11 +65,8 @@ export function GlassFinish({ id, ambient = false }: { id: string; ambient?: boo
         </RadialGradient>
         <LinearGradient id={key('edge')} x1="0%" y1="0%" x2="100%" y2="0%">
           <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
-          <Stop offset=".15" stopColor="#FFB1B9" stopOpacity={.56} />
-          <Stop offset=".25" stopColor="#FFFFFF" stopOpacity={.76} />
-          <Stop offset=".36" stopColor="#B7EFDE" stopOpacity={.42} />
-          <Stop offset=".47" stopColor="#A2BCFF" stopOpacity={.32} />
-          <Stop offset=".64" stopColor="#A2BCFF" stopOpacity={0} />
+          <Stop offset=".25" stopColor="#FFFFFF" stopOpacity={light ? .82 : .28} />
+          <Stop offset=".80" stopColor="#FFFFFF" stopOpacity={0} />
         </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${key(ambient ? 'light' : 'body')})`} />
@@ -77,11 +75,11 @@ export function GlassFinish({ id, ambient = false }: { id: string; ambient?: boo
   </View>;
 }
 
-export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+export function Card({ children, style, lens = false }: { children: React.ReactNode; style?: ViewStyle; lens?: boolean }) {
   const { colors, settings } = useIsland();
   const id = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const glass = settings.material === 'glass';
-  return <View style={[styles.card, { backgroundColor: glass ? colors.surface + 'D9' : colors.surface, borderColor: colors.border }, glass && { overflow: 'hidden' }, settings.material === 'soft' && { shadowColor: '#000000', shadowOpacity: .16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 }, style]}><GlassFinish id={`card-${id}`} />{children}</View>;
+  return <View style={[styles.card, { backgroundColor: glass ? colors.surface + 'D9' : colors.surface, borderColor: colors.border }, glass && { overflow: 'hidden' }, settings.material === 'soft' && { shadowColor: '#000000', shadowOpacity: .16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 }, style]}>{lens ? <LiquidPlate surface="hero" /> : <GlassFinish id={`card-${id}`} />}{children}</View>;
 }
 
 export function Action({ label, onPress, secondary = false, disabled = false, selected }: { label: string; onPress(): void; secondary?: boolean; disabled?: boolean; selected?: boolean }) {
@@ -108,7 +106,7 @@ export function Shell({ title, children, footer, scrollToBottomKey }: { title: s
   const { colors, notice, notify } = useIsland();
   const insets = useSafeAreaInsets();
   const id = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const scroll = React.useRef<ScrollView>(null);
+  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   React.useEffect(() => {
     if (scrollToBottomKey === undefined) return;
     const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));

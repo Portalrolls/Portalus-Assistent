@@ -1,36 +1,36 @@
-/* Shared by the island and dock. The rim is decorative; it never intercepts input. */
-body {
-  --glass-tint: #171a23e8;
-  --light-field: radial-gradient(ellipse at 16% -8%, #708bdc36, transparent 56%), radial-gradient(ellipse at 96% 34%, #6ecdc51e, transparent 53%);
-  --facet: conic-gradient(from -100deg, #ffffff08, #ffffff8a 15deg, #ffffff24 49deg, #ffffff09 110deg, #080f2766 200deg, #ffffff25 262deg, #ffffff08 360deg);
-  --spectrum: conic-gradient(from -100deg, transparent 5deg, #ff929f 18deg, transparent 28deg, #a2edce 37deg, #9db9ff 49deg, transparent 61deg 360deg);
-}
-body[data-theme="white"] {
-  --glass-tint: #f5f7fbee;
-  --light-field: radial-gradient(ellipse at 16% -8%, #a5bdec58, transparent 56%), radial-gradient(ellipse at 96% 34%, #8de0d531, transparent 53%);
-}
-body[data-theme="lavender"] { --glass-tint: color-mix(in srgb, var(--surface) 94%, transparent); }
+/* CSS fallback; real scene sampling is in liquid-lens.js. Nothing intercepts input. */
 .glass :is(.island, .hotbar) {
-  background: var(--glass-tint);
-  box-shadow: 0 9px 26px #080a1633, inset 0 1px 0 #ffffff22;
-  border-color: transparent;
-  backdrop-filter: blur(20px) saturate(1.25);
+  position: relative;
+  isolation: isolate;
+  background: var(--surface);
+  box-shadow: 0 9px 28px #080a1644, inset 0 1px 0 #ffffff35, inset 0 -1px 0 #ffffff16;
 }
-.glass .island.expanded { background-image: var(--light-field); }
-.glass :is(.island, .hotbar)::before,
-.glass :is(.island, .hotbar)::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  padding: 2px;
-  border-radius: inherit;
-  pointer-events: none;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
+.glass .island.expanded {
+  background: radial-gradient(ellipse at 95% -4%, #91797824, transparent 45%), var(--surface);
 }
-.glass :is(.island, .hotbar)::before { background: var(--facet); }
-.glass :is(.island, .hotbar)::after { background: var(--spectrum); opacity: 0; transition: opacity 180ms ease-out; }
-.glass :is(.island.expanded, .hotbar:hover, .hotbar:focus-within, .island:has(.compact:hover), .island:has(.compact:focus-visible))::after { opacity: .43; }
-.glass :is(.hotbar:hover, .hotbar:focus-within, .island:has(.compact:hover), .island:has(.compact:focus-visible)) { background-image: var(--light-field); }
-@media (prefers-reduced-motion: reduce) { .glass :is(.island, .hotbar)::after { transition: none; } }
-.reduced-motion.glass :is(.island, .hotbar)::after { transition: none; }
+.liquid-lens { display: none; pointer-events: none; }
+.glass .liquid-lens.ready {
+  display: block; position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
+}
+.glass .island.expanded > .liquid-pill { display: none; }
+.glass :is(.home-hero, .main-nav, .hotbar, .island:not(.expanded)):has(> .liquid-lens.ready) { isolation: isolate; }
+.glass :is(.main-nav, .hotbar, .island:not(.expanded)):has(> .liquid-lens.ready) { background: transparent; border-color: transparent; box-shadow: none; }
+.glass :is(.main-nav, .home-hero) { position: relative; }
+.glass :is(.main-nav, .hotbar) > .liquid-nav { top: -2px; height: calc(100% + 10px); }
+.glass .main-nav .nav-button { color: var(--ink); font-weight: 580; }
+.glass .main-nav .nav-button.selected { background: color-mix(in srgb, var(--surface) 35%, transparent); box-shadow: inset 0 1px 1px #ffffff45; }
+.glass .home-hero { min-height: 163px; overflow: hidden; isolation: isolate; }
+.glass .home-hero > .liquid-hero { display: none; }
+.glass .home-hero > .liquid-hero.ready { display: block; }
+.glass .home-hero:has(> .liquid-hero.ready) { background: none; }
+.glass .home-hero .hero-side :is(.weather-chip, .round-action) { background: color-mix(in srgb, var(--surface) 79%, transparent); }
+.glass .home-hero .hero-clock { text-shadow: 0 1px 12px color-mix(in srgb, var(--surface) 75%, transparent); }
+.glass :is(.agent-greeting, .compact-expand) { color: var(--ink); }
+.glass .liquid-lens:not(.ready) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.glass .home-hero :is(.eyebrow, #home-date, .hero-clock span) { color: color-mix(in srgb, var(--ink) 85%, var(--muted)); }
+.glass .home-hero .hero-side :is(.weather-chip, .round-action) { color: var(--ink); }
+@media (min-width: 570px) {
+  .glass .home-hero { min-height: 178px; }
+  .glass .home-hero .hero-side { align-self: flex-start; flex-direction: row; gap: 6px; }
+  .glass .home-hero .hero-clock { font-size: clamp(56px, 10vw, 76px); }
+}

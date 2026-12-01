@@ -20,7 +20,7 @@ interface Store {
   notice: string; notify(text: string): void; now: number; seconds: number; running: boolean;
   startTimer(seconds: number): Promise<void>; pauseTimer(): Promise<void>; resetTimer(): Promise<void>;
   scheduleAlarm(time: string): Promise<void>; removeAlarm(): Promise<void>; alarm: string;
-  apiKey: string; updateApiKey(key: string): void;
+  apiKey: string; updateApiKey(key: string, providerId?: string): void;
   memory: AssistantMemory; updateMemory(value: unknown): void;
   messages: ChatMessage[]; setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
 }

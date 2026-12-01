@@ -4,14 +4,13 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
-import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Shader
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -56,7 +55,8 @@ internal class PortalusIslandView(
   private var raised = Color.rgb(26, 26, 31)
   private var glass = true
   private var darkGlass = true
-  private var colorGlass = false
+  private val darkLens by lazy { BitmapFactory.decodeResource(resources, R.drawable.portalus_lens_dark) }
+  private val lightLens by lazy { BitmapFactory.decodeResource(resources, R.drawable.portalus_lens_light) }
   private var stroke = Color.rgb(48, 48, 54)
   private val mutedTexts = mutableSetOf<TextView>()
   private var lastNotifications: List<Map<String, String>>? = null
@@ -249,7 +249,6 @@ internal class PortalusIslandView(
     val dark = appearance.theme == "dark" || appearance.theme == "color" || (appearance.theme == "system" && systemDark)
     glass = appearance.style == "glass"
     darkGlass = dark
-    colorGlass = appearance.theme == "color"
     ink = if (dark) Color.rgb(244, 244, 246) else Color.rgb(34, 34, 43)
     muted = if (dark) Color.rgb(157, 157, 168) else Color.rgb(103, 102, 117)
     raised = if (dark) Color.rgb(26, 26, 31) else Color.WHITE
@@ -269,7 +268,7 @@ internal class PortalusIslandView(
   private fun updateBackground() {
     val radius = dp(if (expanded) 30 else 32).toFloat()
     val fill = if (darkGlass) Color.rgb(19, 20, 26) else Color.rgb(248, 249, 252)
-    background = if (glass) GlassBevel(radius, fill, darkGlass, expanded, colorGlass) else GradientDrawable().apply {
+    background = if (glass && !expanded) LiquidPill(radius, fill) else GradientDrawable().apply {
       setColor(fill)
       setStroke(dp(1), stroke)
       cornerRadius = radius
@@ -288,52 +287,16 @@ internal class PortalusIslandView(
     setMargins(dp(3), dp(3), dp(3), dp(3))
   }
 
-  // A system overlay cannot sample pixels from other apps. Draw the bevel over its
-  // own light field when expanded; the idle pill stays neutral.
-  private inner class GlassBevel(
-    private val radius: Float, private val base: Int, private val dark: Boolean,
-    private val lit: Boolean, private val tinted: Boolean,
-  ) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+  // The system overlay only draws its own bundled artwork. No screen capture is used.
+  private inner class LiquidPill(private val radius: Float, private val base: Int) : Drawable() {
+    private val bitmap = if (darkGlass) darkLens else lightLens
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = base }
     private val body = RectF()
-    private val edge = RectF()
-    private var fill: Shader? = null
-    private var rim: Shader? = null
-    private var prism: Shader? = null
-    private val strokeWidth = resources.displayMetrics.density
 
-    override fun onBoundsChange(bounds: android.graphics.Rect) {
-      body.set(bounds)
-      edge.set(body)
-      edge.inset(strokeWidth / 2f, strokeWidth / 2f)
-      if (bounds.isEmpty) return
-      val highlight = if (!dark) 0xFFF4F7FF.toInt() else if (tinted) 0xFF332B48.toInt() else 0xFF2A334A.toInt()
-      fill = LinearGradient(body.left, body.top, body.right, body.bottom,
-        if (lit) highlight else if (dark) 0xFF23252E.toInt() else Color.WHITE, base, Shader.TileMode.CLAMP)
-      rim = LinearGradient(body.left, body.top, body.left + body.width() * .34f, body.bottom,
-        intArrayOf(0xCFFFFFFF.toInt(), 0x42FFFFFF, if (dark) 0x552A3C60 else 0x44222B46),
-        floatArrayOf(0f, .27f, 1f), Shader.TileMode.CLAMP)
-      prism = if (lit) LinearGradient(body.left, body.top, body.left + body.width() * .51f, body.top + body.height() * .24f,
-        intArrayOf(0x00FF9EAB, 0x66FF9EAB, 0x4CC5F7E2, 0x5C98B8FF, 0x0098B8FF),
-        floatArrayOf(0f, .19f, .34f, .49f, .71f), Shader.TileMode.CLAMP) else null
-    }
-
+    override fun onBoundsChange(bounds: android.graphics.Rect) { body.set(bounds) }
     override fun draw(canvas: Canvas) {
-      paint.style = Paint.Style.FILL
-      paint.shader = fill
-      canvas.drawRoundRect(body, radius, radius, paint)
-      paint.style = Paint.Style.STROKE
-      paint.strokeWidth = strokeWidth
-      paint.shader = rim
-      canvas.drawRoundRect(edge, radius, radius, paint)
-      prism?.let {
-        // Clip the color separation to the upper, light-facing segment.
-        val save = canvas.save()
-        canvas.clipRect(body.left, body.top, body.right, body.top + radius * .85f)
-        paint.shader = it
-        canvas.drawRoundRect(edge, radius, radius, paint)
-        canvas.restoreToCount(save)
-      }
+      if (bitmap != null) canvas.drawBitmap(bitmap, null, body, paint)
+      else canvas.drawRoundRect(body, radius, radius, paint)
     }
 
     override fun getOutline(outline: Outline) { outline.setRoundRect(bounds, radius) }

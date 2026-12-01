@@ -11,6 +11,11 @@ let assistantLineUntil = 0;
 let musicWave;
 let ringTimer;
 
+function greetingForTime() {
+  const hour = new Date().getHours();
+  return hour < 6 ? 'Не спится? Чем помочь?' : hour < 12 ? 'Доброе утро! Чем помочь?' : hour < 18 ? 'Привет! Что делаем?' : 'Добрый вечер! Я на связи.';
+}
+
 export function setupIsland() {
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -18,6 +23,7 @@ export function setupIsland() {
   document.head.append(link);
 
   const compact = $('#compact');
+  const shell = $('#island');
   compactNode = compact;
   musicWave = document.createElement('div');
   musicWave.className = 'music-wave';
@@ -28,10 +34,6 @@ export function setupIsland() {
   compact.setAttribute('aria-controls', 'panel');
   compact.setAttribute('aria-expanded', 'false');
   const context = $('#agent-greeting');
-  function greetingForTime() {
-    const hour = new Date().getHours();
-    return hour < 6 ? 'Не спится? Чем помочь?' : hour < 12 ? 'Доброе утро! Чем помочь?' : hour < 18 ? 'Привет! Что делаем?' : 'Добрый вечер! Я на связи.';
-  }
   context.textContent = greetingForTime();
   const avatar = $('#agent-avatar');
   const compactForm = $('#compact-chat-form');
@@ -50,7 +52,7 @@ export function setupIsland() {
   }
   function setMood(emoji, message) { avatar.textContent = emoji; if (message) context.textContent = message.slice(0, 110); }
   avatar.addEventListener('click', () => action(async () => {
-    await api('compact.chat.open'); compact.classList.add('mini-chat'); compactForm.hidden = false;
+    await api('compact.chat.open'); shell.classList.add('mini-chat'); compactForm.hidden = false;
     $('#compact-tools').hidden = true; compactInput.focus(); resizeCompactInput();
   }));
   $('#compact-expand').addEventListener('click', () => action(() => api('toggle')));
@@ -69,11 +71,11 @@ export function setupIsland() {
     document.dispatchEvent(new CustomEvent('portalus-voice-call-toggle'));
   });
   $('#compact-screen').addEventListener('click', () => action(async () => {
-    await api('compact.tools.toggle'); await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    await api('compact.tools.toggle'); await api('compact.chat.close'); shell.classList.remove('mini-chat'); compactForm.hidden = true;
     selectTab('chat'); $('#see-screen').click();
   }));
   $('#compact-reminder').addEventListener('click', () => action(async () => {
-    await api('compact.tools.toggle'); await api('compact.chat.close'); compact.classList.remove('mini-chat'); compactForm.hidden = true;
+    await api('compact.tools.toggle'); await api('compact.chat.close'); shell.classList.remove('mini-chat'); compactForm.hidden = true;
     selectTool('timers');
   }));
   compactForm.addEventListener('submit', async event => {
@@ -91,7 +93,7 @@ export function setupIsland() {
   compactInput.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); compactForm.requestSubmit(); return; }
     if (event.key === 'Escape') {
-      event.preventDefault(); action(() => api('compact.chat.close')); compact.classList.remove('mini-chat');
+      event.preventDefault(); action(() => api('compact.chat.close')); shell.classList.remove('mini-chat');
       compactForm.hidden = true; $('#compact-tools').hidden = true; compactInput.value = ''; compactInput.style.height = '36px'; lastCompactWindowHeight = 76;
     }
   });
@@ -114,14 +116,13 @@ export function setupIsland() {
     button('Будильник', 'bell', () => focusTool('timers', '#alarm-time')),
     button('QR', 'qr', () => focusTool('qr', '#qr-text')));
   $('#tool-timers h2').textContent = 'Таймеры и будильники';
-  $('#compact-dot').hidden = true;
   $('#open-sound-settings').title = 'Открыть параметры Windows';
 
   document.addEventListener('portalus-state', event => {
     const { expanded, miniChatOpen, miniToolsOpen, reminders, capabilities, media, chatBusy, cursorControlActive, voiceCallActive, voiceCallListening } = event.detail;
     const changed = compact.getAttribute('aria-expanded') !== String(expanded);
     compact.setAttribute('aria-expanded', String(expanded));
-    compact.classList.toggle('mini-chat', Boolean(miniChatOpen));
+    shell.classList.toggle('mini-chat', Boolean(miniChatOpen));
     compactForm.hidden = !miniChatOpen;
     $('#compact-tools').hidden = !miniToolsOpen;
     if (cursorControlActive) setMood('🖱️', 'Управление курсором включено');
@@ -154,7 +155,6 @@ export function setupIsland() {
     clearTimeout(ringTimer);
     ringTimer = setTimeout(() => compactNode.removeAttribute('data-ring'), 4500);
   });
-  window.setInterval(() => refreshCompact(latestMedia), 1000);
 }
 
 function focusTool(tool, selector) {
@@ -172,7 +172,8 @@ export function refreshCompact(media = latestMedia) {
   const playing = Boolean(media?.playing && hasMedia);
   const text = showAssistant ? assistantLine : greetingForTime();
   if (!$('#compact-chat-form').hidden && $('#compact-input') === document.activeElement) return;
-  if ($('#agent-greeting').textContent !== text) $('#agent-greeting').textContent = text;
+  const state = getState();
+  if (!state?.chatBusy && !state?.voiceCallActive && !state?.cursorControlActive && $('#agent-greeting').textContent !== text) $('#agent-greeting').textContent = text;
   compactNode?.setAttribute('data-state', showAssistant ? 'assistant' : hasMedia ? 'music' : seconds ? 'timer' : 'idle');
   if (musicWave) musicWave.hidden = !playing || showAssistant || !liveBars;
 }
