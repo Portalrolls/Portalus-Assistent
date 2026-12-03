@@ -120,6 +120,7 @@ pub struct Proc {
     name: String,
     cpu: f32,
     memory: u64,
+    path: String,
 }
 
 #[tauri::command]
@@ -130,7 +131,11 @@ pub fn sys_processes(m: tauri::State<'_, Monitor>) -> Vec<Proc> {
     let mut grouped: HashMap<String, Proc> = HashMap::new();
     for (pid, p) in sys.processes() {
         let name = p.name().to_string_lossy().into_owned();
-        let entry = grouped.entry(name.clone()).or_insert(Proc { pid: pid.as_u32(), name, cpu: 0.0, memory: 0 });
+        let path = p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+        let entry = grouped.entry(name.clone()).or_insert(Proc { pid: pid.as_u32(), name, cpu: 0.0, memory: 0, path: String::new() });
+        if entry.path.is_empty() {
+            entry.path = path;
+        }
         entry.cpu += p.cpu_usage() / cores;
         entry.memory += p.memory();
     }
@@ -164,6 +169,7 @@ pub struct Win {
     title: String,
     process: String,
     pid: u32,
+    path: String,
 }
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
@@ -194,11 +200,15 @@ pub fn sys_windows(m: tauri::State<'_, Monitor>) -> Vec<Win> {
     sys.refresh_processes(ProcessesToUpdate::All, false);
     found
         .into_iter()
-        .map(|(h, title, pid)| Win {
-            hwnd: h.0 as isize,
-            title,
-            process: sys.process(Pid::from_u32(pid)).map(|p| p.name().to_string_lossy().into_owned()).unwrap_or_default(),
-            pid,
+        .map(|(h, title, pid)| {
+            let p = sys.process(Pid::from_u32(pid));
+            Win {
+                hwnd: h.0 as isize,
+                title,
+                process: p.map(|p| p.name().to_string_lossy().into_owned()).unwrap_or_default(),
+                pid,
+                path: p.and_then(|p| p.exe()).map(|e| e.to_string_lossy().into_owned()).unwrap_or_default(),
+            }
         })
         .collect()
 }
@@ -221,6 +231,9 @@ pub struct Devices {
     /// Short name of the app holding the mic/camera ("chrome", "Telegram"), empty when unknown.
     mic_app: String,
     camera_app: String,
+    /// Full exe path of that app when Windows knows it (desktop apps), for the icon.
+    mic_path: String,
+    camera_path: String,
     /// A call in progress: a call app or a browser tab with a call service holds the mic.
     call: String,
     caps_lock: bool,
@@ -229,16 +242,17 @@ pub struct Devices {
 
 /// Mic/camera usage from the CapabilityAccessManager consent store (what Windows uses for its own tray icon).
 /// Returns the app that holds it, skipping Portalus itself (wake word, dictation).
-fn in_use(kind: &str) -> Option<String> {
+fn in_use(kind: &str) -> Option<(String, String)> {
     let root = format!("Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\{kind}");
     let me = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).unwrap_or_default();
     let mut apps = reg_active(&format!("{root}\\NonPackaged"));
     apps.extend(reg_active(&root));
-    let names: Vec<String> = apps.iter().map(|k| app_name(k)).collect();
-    if names.is_empty() {
+    // NonPackaged keys are exe paths with '#' in place of the backslash.
+    let found: Vec<(String, String)> = apps.iter().map(|k| (app_name(k), if k.contains('#') { k.replace('#', "\\") } else { String::new() })).collect();
+    if found.is_empty() {
         return None;
     }
-    names.iter().find(|n| n.to_lowercase() != me).cloned().or_else(|| if me.is_empty() { names.first().cloned() } else { None })
+    found.iter().find(|(n, _)| n.to_lowercase() != me).cloned().or_else(|| if me.is_empty() { found.first().cloned() } else { None })
 }
 
 /// "C:#Program Files#Google#Chrome#Application#chrome.exe" -> "chrome"; "Microsoft.WindowsCamera_8wek..." -> "WindowsCamera".
@@ -354,12 +368,16 @@ pub fn sys_devices() -> Devices {
     };
     let mic = in_use("microphone");
     let cam = in_use("webcam");
-    let call = mic.as_deref().map(call_for).unwrap_or_default();
+    let call = mic.as_ref().map(|(n, _)| call_for(n)).unwrap_or_default();
+    let (mic_app, mic_path) = mic.clone().unwrap_or_default();
+    let (camera_app, camera_path) = cam.clone().unwrap_or_default();
     Devices {
         mic_in_use: mic.is_some(),
         camera_in_use: cam.is_some(),
-        mic_app: mic.unwrap_or_default(),
-        camera_app: cam.unwrap_or_default(),
+        mic_app,
+        camera_app,
+        mic_path,
+        camera_path,
         call,
         caps_lock: caps,
         layout: layout.into(),

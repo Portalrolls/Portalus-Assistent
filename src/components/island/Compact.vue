@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The pill itself: mascot on the left, the most important thing in the middle, a small status on the right.
-import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { Phone, PhoneOff, Reply, X, Send, Square, AlarmClockOff, FolderOpen, Mic, Pause, Play, Video } from '../../lib/icons'
 import Mascot from './Mascot.vue'
 import Equalizer from '../ui/Equalizer.vue'
@@ -14,6 +14,7 @@ import { settings } from '../../lib/settings'
 import { replyingTo, typing, open } from '../../lib/ui'
 import { replyToPhone, callAction, dismissOnPhone } from '../../lib/phone'
 import { answerSelfCall, declineSelfCall } from '../../lib/ai/more'
+import { appInfo, loadAppInfo } from '../../lib/appIcons'
 import { callActive, endCall, heard, listening, speaking } from '../../lib/voice'
 import { level } from '../../lib/mascot'
 import { t, formatDuration } from '../../lib/i18n'
@@ -60,6 +61,11 @@ async function openPath() {
   if (p && isWindows()) await call('open_path', { path: p, reveal: true }).catch(() => {})
 }
 
+// Icon of the app holding the mic or camera, read from its .exe (Windows desktop apps only).
+watch(() => [devices.micPath, devices.cameraPath], (paths) => loadAppInfo(paths.filter(Boolean)), { immediate: true })
+const iconOf = (p: string) => (p && appInfo.get(p)?.icon) || ''
+const privacyIcon = computed(() => (devices.camera ? iconOf(devices.cameraPath) : devices.mic && !devices.call ? iconOf(devices.micPath) : ''))
+const callIcon = computed(() => iconOf(devices.micPath))
 const pcCallTime = computed(() => (devices.callSince ? formatDuration(Math.max(0, now.value - devices.callSince) / 1000) : ''))
 const playing = computed(() => settings.activities.music && track.available && !!track.title)
 </script>
@@ -181,9 +187,10 @@ const playing = computed(() => settings.activities.music && track.available && !
         <SlotView v-else-if="settings.centerSlot !== 'none'" :kind="settings.centerSlot" :now="now" main />
       </div>
       <span v-if="devices.call && settings.activities.calls" class="edge-call" :title="devices.call">
-        <Phone :size="13" weight="fill" /><span class="tabular">{{ pcCallTime }}</span>
+        <img v-if="callIcon" :src="callIcon" class="call-app" alt="" draggable="false" /><Phone v-else :size="13" weight="fill" /><span class="tabular">{{ pcCallTime }}</span>
       </span>
       <template v-if="settings.activities.privacy">
+        <img v-if="privacyIcon" :src="privacyIcon" class="privacy-app" alt="" draggable="false" />
         <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse') + (devices.cameraApp ? ' · ' + devices.cameraApp : '')"><Video :size="11" weight="fill" /></span>
         <span v-else-if="devices.mic && !devices.call" class="privacy mic" :title="t('micInUse') + (devices.micApp ? ' · ' + devices.micApp : '')"><Mic :size="11" weight="fill" /></span>
       </template>
@@ -367,6 +374,17 @@ const playing = computed(() => settings.activities.music && track.available && !
 }
 .privacy.cam {
   background: var(--ok);
+}
+.privacy-app {
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  flex: none;
+}
+.call-app {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 .edge-call {
   display: inline-flex;

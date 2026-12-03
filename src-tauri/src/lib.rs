@@ -147,6 +147,8 @@ pub fn run() {
             #[cfg(windows)]
             win::extra::clip_set,
             #[cfg(windows)]
+            win::extra::app_info,
+            #[cfg(windows)]
             win::stt::stt_status,
             #[cfg(windows)]
             win::stt::stt_install,

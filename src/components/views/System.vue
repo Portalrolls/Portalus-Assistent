@@ -5,6 +5,8 @@ import { X, ArrowUpRight, RefreshCw } from '../../lib/icons'
 import Sparkline from '../ui/Sparkline.vue'
 import Segmented from '../ui/Segmented.vue'
 import IconButton from '../ui/IconButton.vue'
+import AppIcon from '../ui/AppIcon.vue'
+import { appInfo, loadAppInfo } from '../../lib/appIcons'
 import { sys, useStats } from '../../lib/system'
 import { call, tryCall } from '../../lib/bridge'
 import { t, formatBytes } from '../../lib/i18n'
@@ -15,11 +17,13 @@ interface Proc {
   name: string
   cpu: number
   memory: number
+  path?: string
 }
 interface Win {
   hwnd: number
   title: string
   process: string
+  path?: string
 }
 
 const list = ref<'proc' | 'win'>('proc')
@@ -32,6 +36,7 @@ let timer = 0
 async function refresh() {
   if (list.value === 'proc') procs.value = (await tryCall<Proc[]>('sys_processes')) || []
   else wins.value = (await tryCall<Win[]>('sys_windows')) || []
+  loadAppInfo((list.value === 'proc' ? procs.value : wins.value).map((x) => x.path || ''))
 }
 onMounted(() => {
   stop = useStats()
@@ -45,6 +50,10 @@ onUnmounted(() => {
 
 const sorted = computed(() => [...procs.value].sort((a, b) => (sort.value === 'cpu' ? b.cpu - a.cpu : b.memory - a.memory)).slice(0, 40))
 const ramPct = computed(() => (sys.now ? (sys.now.ram_used / sys.now.ram_total) * 100 : 0))
+
+const bare = (n: string) => n.replace(/\.exe$/i, '')
+/** "Google Chrome" instead of "chrome" when the exe says so. */
+const label = (p: Proc) => (p.path && appInfo.get(p.path)?.name) || bare(p.name)
 
 async function kill(p: Proc) {
   const ok = await call<boolean>('sys_kill', { name: p.name }).catch(() => false)
@@ -89,7 +98,11 @@ async function focus(w: Win) {
     <div class="list">
       <template v-if="list === 'proc'">
         <div v-for="p in sorted" :key="p.name" class="item">
-          <span class="grow ellipsis">{{ p.name.replace(/\.exe$/i, '') }}</span>
+          <AppIcon :path="p.path" :name="p.name" />
+          <span class="grow col">
+            <span class="ellipsis">{{ label(p) }}</span>
+            <span v-if="label(p) !== bare(p.name)" class="faint small ellipsis">{{ bare(p.name) }}</span>
+          </span>
           <span class="tabular muted num">{{ p.cpu.toFixed(1) }}%</span>
           <span class="tabular num">{{ formatBytes(p.memory) }}</span>
           <IconButton :icon="X" :label="t('endTask')" :size="26" @click="kill(p)" />
@@ -97,6 +110,7 @@ async function focus(w: Win) {
       </template>
       <template v-else>
         <div v-for="w in wins" :key="w.hwnd" class="item">
+          <AppIcon :path="w.path" :name="w.process || w.title" />
           <span class="grow ellipsis">{{ w.title }}</span>
           <span class="muted ellipsis proc">{{ w.process }}</span>
           <IconButton :icon="ArrowUpRight" :label="t('switchTo')" :size="26" @click="focus(w)" />
@@ -151,9 +165,15 @@ async function focus(w: Win) {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 4px 0 10px;
-  border-radius: 9px;
+  min-height: 40px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 10px;
+}
+.item .col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
 }
 .item:hover {
   background: var(--raised);
