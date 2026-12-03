@@ -1,0 +1,130 @@
+import { reactive, watch } from 'vue'
+
+export type Theme = 'black' | 'white' | 'color'
+export type Material = 'matte' | 'glass' | 'neu'
+export type Motion = 'full' | 'reduced'
+export type Size = 's' | 'm' | 'l'
+export type Lang = 'ru' | 'en'
+
+export interface ProviderConfig {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  visionModel?: string
+  needsKey: boolean
+  keyUrl?: string
+  sttModel?: string
+}
+
+export const PROVIDERS: ProviderConfig[] = [
+  { id: 'pollinations', name: 'Pollinations', baseUrl: 'https://text.pollinations.ai/openai', model: 'openai', visionModel: 'openai', needsKey: false, keyUrl: 'https://auth.pollinations.ai' },
+  { id: 'glm', name: 'GLM (Zhipu)', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.5-flash', visionModel: 'glm-4v-flash', needsKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', sttModel: 'glm-asr' },
+  { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', visionModel: 'meta-llama/llama-4-scout-17b-16e-instruct', needsKey: true, keyUrl: 'https://console.groq.com/keys', sttModel: 'whisper-large-v3-turbo' },
+  { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'z-ai/glm-4.5-air:free', visionModel: 'google/gemma-3-27b-it:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', needsKey: true, keyUrl: 'https://platform.deepseek.com/api_keys' },
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', visionModel: 'gpt-4o-mini', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', sttModel: 'whisper-1' },
+  { id: 'mistral', name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', visionModel: 'pixtral-12b-2409', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys' },
+  { id: 'cerebras', name: 'Cerebras', baseUrl: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b', needsKey: true, keyUrl: 'https://cloud.cerebras.ai' },
+  { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', visionModel: 'qwen2.5vl:3b', needsKey: false },
+  { id: 'custom', name: 'OpenAI-compatible', baseUrl: '', model: '', needsKey: true },
+]
+
+const defaults = {
+  lang: (navigator.language || 'ru').startsWith('ru') ? 'ru' : ('en' as Lang),
+  theme: 'black' as Theme,
+  material: 'matte' as Material,
+  accent: '#f2f2f2',
+  surface: '#2b4c7e',
+  motion: (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full') as Motion,
+  size: 'm' as Size,
+  autostart: true,
+  background: true,
+  greeting: true,
+  hideFullscreen: true,
+  mascot: true,
+  showLoad: false,
+  autoCollapse: true,
+  shortcut: ['F8', 'G'],
+  provider: 'pollinations',
+  models: {} as Record<string, string>,
+  customUrl: '',
+  sttProvider: 'auto',
+  voice: 'system' as 'system' | 'neural',
+  voiceName: '',
+  voiceRate: 1,
+  speakReplies: true,
+  wakeWord: false,
+  agentControl: true,
+  imageModel: 'flux',
+  imageCount: 4,
+  city: '',
+  overlay: false,
+  userName: '',
+}
+
+export type Settings = typeof defaults
+
+const KEY = 'portalus.settings.v1'
+
+function load(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return { ...defaults, ...JSON.parse(raw) }
+  } catch {
+    /* corrupted storage falls back to defaults */
+  }
+  return { ...defaults }
+}
+
+export const settings = reactive<Settings>(load())
+
+watch(settings, (v) => localStorage.setItem(KEY, JSON.stringify(v)), { deep: true })
+
+export function provider(id = settings.provider): ProviderConfig {
+  const base = PROVIDERS.find((p) => p.id === id) || PROVIDERS[0]
+  const model = settings.models[base.id] || base.model
+  const baseUrl = base.id === 'custom' ? settings.customUrl : base.baseUrl
+  return { ...base, model, baseUrl }
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '')
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+export function luminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Writes the theme as CSS variables on <html>. One flat surface color, no gradients. */
+export function applyTheme() {
+  const root = document.documentElement
+  const s = settings
+  let surface = '#000000'
+  if (s.theme === 'white') surface = '#f6f6f7'
+  if (s.theme === 'color') surface = s.surface
+  const light = luminance(surface) > 0.4
+  const [r, g, b] = hexToRgb(surface)
+  root.dataset.theme = s.theme
+  root.dataset.material = s.material
+  root.dataset.motion = s.motion
+  root.dataset.size = s.size
+  root.dataset.tone = light ? 'light' : 'dark'
+  root.style.setProperty('--surface-rgb', `${r} ${g} ${b}`)
+  root.style.setProperty('--surface', surface)
+  // The accent must stay visible on the surface: swap near-white for ink on light islands and vice versa.
+  let accent = s.accent
+  if (Math.abs(luminance(accent) - luminance(surface)) < 0.25) accent = light ? '#111114' : '#f2f2f2'
+  root.style.setProperty('--accent', accent)
+  root.style.setProperty('--on-accent', luminance(accent) > 0.4 ? '#0b0b0c' : '#ffffff')
+  root.style.setProperty('--page', s.theme === 'color' ? `color-mix(in srgb, ${surface} 70%, #000)` : light ? '#e9e9ec' : '#121214')
+  root.lang = s.lang
+}
+
+watch(() => [settings.theme, settings.material, settings.accent, settings.surface, settings.motion, settings.size, settings.lang], applyTheme)
