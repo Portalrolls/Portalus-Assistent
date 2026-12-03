@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Home: time, weather, calendar with reminders, player and quick actions.
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Camera, Video, Timer, AudioLines, ChevronLeft, ChevronRight, Play, Pause, SkipForward, Plus, X, Wind } from '@lucide/vue'
+import { Camera, Video, Timer, AudioLines, ChevronLeft, ChevronRight, Play, Pause, SkipForward, Plus, X, Wind, CloudSun, MusicNote } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Equalizer from '../ui/Equalizer.vue'
 import { weather, weatherIcon, weatherText, refreshWeather } from '../../lib/weather'
@@ -71,7 +71,7 @@ function voice() {
       <div class="time tabular">{{ hm }}</div>
       <div class="date">{{ date }}</div>
       <div v-if="weather.ready" class="weather">
-        <component :is="weatherIcon(weather.code)" :size="26" :stroke-width="1.6" />
+        <component :is="weatherIcon(weather.code)" :size="28" weight="fill" />
         <div>
           <div class="temp tabular">{{ weather.temp }}° <span class="muted">{{ weatherText(weather.code, settings.lang) }}</span></div>
           <div class="muted small">{{ weather.place }} · {{ weather.high }}° / {{ weather.low }}° · <Wind :size="11" /> {{ weather.wind }} {{ t('kmh') }}</div>
@@ -84,7 +84,12 @@ function voice() {
           <span class="tabular">{{ h.temp }}°</span>
         </div>
       </div>
-      <div v-else class="muted small">{{ t('weatherLoading') }}</div>
+      <div v-else-if="weather.failed" class="empty-row">
+        <CloudSun :size="22" class="muted" />
+        <span class="muted small grow">{{ t('weatherFailed') }}</span>
+        <button class="chip" @click="refreshWeather(true)">{{ t('retry') }}</button>
+      </div>
+      <div v-else class="empty-row"><CloudSun :size="22" class="muted" /><span class="muted small">{{ t('weatherLoading') }}</span></div>
     </section>
 
     <section class="tile cal">
@@ -131,7 +136,13 @@ function voice() {
         <IconButton :icon="track.playing ? Pause : Play" :label="track.playing ? t('pause') : t('play')" :size="32" @click="control('toggle')" />
         <IconButton :icon="SkipForward" :label="t('next')" :size="32" @click="control('next')" />
       </template>
-      <span v-else class="muted small">{{ t('nothingPlaying') }}</span>
+      <div v-else class="empty-player">
+        <span class="note"><MusicNote :size="20" weight="fill" /></span>
+        <div>
+          <div class="strong">{{ t('nothingPlaying') }}</div>
+          <div class="muted small">{{ t('nothingPlayingHint') }}</div>
+        </div>
+      </div>
     </section>
 
     <section class="actions">
@@ -338,5 +349,34 @@ function voice() {
     opacity: 0;
     transform: translateY(4px);
   }
+}
+.empty-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.chip {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--raised-2);
+  font-size: 12px;
+}
+.chip:hover {
+  background: var(--line);
+}
+.empty-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.note {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--raised-2);
+  color: var(--muted);
 }
 </style>

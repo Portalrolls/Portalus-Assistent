@@ -100,7 +100,11 @@ pub async fn http_stream(
     let (tx, mut rx) = oneshot::channel();
     http.aborts.lock().unwrap().insert(id.clone(), tx);
     let result = async {
-        let res = build(&http, &req)?.send().await.map_err(|e| e.to_string())?;
+        // Stop works while waiting for the first byte too, not only during streaming.
+        let res = tokio::select! {
+            _ = &mut rx => return Ok(()),
+            r = build(&http, &req)?.send() => r.map_err(|e| e.to_string())?,
+        };
         let status = res.status().as_u16();
         let _ = on_event.send(StreamEvent::Start { status });
         let mut stream = res.bytes_stream();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Phone app: live island preview on top, four tabs below. On Android the real island is a native overlay.
 import { ref, onMounted, onUnmounted, computed, markRaw } from 'vue'
-import { House, MessageSquare, Smartphone, Settings as Cog, Layers, Accessibility, Bell, Mic, Check } from '@lucide/vue'
+import { House, MessageSquare, Smartphone, Settings as Cog, Layers, Accessibility, Bell, Mic, Check } from '../lib/icons'
 import Island from './island/Island.vue'
 import Home from './views/Home.vue'
 import Chat from './views/Chat.vue'
@@ -100,7 +100,7 @@ function preview() {
 
     <nav class="tabs">
       <button v-for="x in tabs" :key="x.id" :class="{ on: tab === x.id }" @click="tab = x.id">
-        <component :is="x.icon" :size="21" :stroke-width="tab === x.id ? 2.2 : 1.8" />
+        <component :is="x.icon" :size="21" :weight="tab === x.id ? 'fill' : 'regular'" />
         <span>{{ x.label }}</span>
       </button>
     </nav>

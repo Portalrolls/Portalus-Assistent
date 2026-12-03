@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Conversation with Portalus: plan, tool steps, streamed text, images, composer with "+" menu.
 import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
-import { Plus, ArrowUp, Square, Mic, Paperclip, Monitor, Bell, AudioLines, X, Trash2, Maximize2, Minimize2, Check, Copy, ChevronDown } from '@lucide/vue'
+import { Plus, ArrowUp, Square, Mic, Paperclip, Monitor, Bell, AudioLines, X, Trash2, Maximize2, Minimize2, Check, Copy, ChevronDown, Terminal, FileCode, Folder } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
 import Mascot from '../island/Mascot.vue'
@@ -15,6 +15,7 @@ import { listenOnce, listening, startCall, callActive } from '../../lib/voice'
 import { call, isWindows, openUrl } from '../../lib/bridge'
 import { typing, open, mode, collapse } from '../../lib/ui'
 import { react } from '../../lib/mascot'
+import { codeAvailable, pickProject } from '../../lib/ai/code'
 
 const props = defineProps<{ compact?: boolean }>()
 const text = ref('')
@@ -25,6 +26,17 @@ const input = ref<HTMLTextAreaElement>()
 const fileInput = ref<HTMLInputElement>()
 const copied = ref<string | null>(null)
 const atBottom = ref(true)
+const openSteps = ref(new Set<string>())
+function toggle(id: string) {
+  const n = new Set(openSteps.value)
+  n.has(id) ? n.delete(id) : n.add(id)
+  openSteps.value = n
+}
+const projectName = computed(() => settings.workspace.split(/[\\/]/).filter(Boolean).pop() || settings.workspace)
+async function chooseProject() {
+  const dir = await pickProject()
+  if (dir) settings.workspace = dir
+}
 
 const items = computed(() => (props.compact ? conversation.slice(-12) : conversation))
 const p = computed(() => provider())
@@ -36,7 +48,7 @@ function scrollDown(force = false) {
     if (el && (force || atBottom.value)) el.scrollTop = el.scrollHeight
   })
 }
-watch(() => conversation.map((i) => i.text.length + (i.steps?.length || 0) + (i.images?.length || 0) + (i.plan?.length || 0)).join(), () => scrollDown())
+watch(() => conversation.map((i) => i.text.length + (i.approval ? 1 : 0) + (i.steps?.length || 0) + (i.images?.length || 0) + (i.plan?.length || 0)).join(), () => scrollDown())
 const plusWrap = ref<HTMLElement>()
 function outside(e: PointerEvent) {
   if (menu.value && plusWrap.value && !plusWrap.value.contains(e.target as Node)) menu.value = false
@@ -162,6 +174,13 @@ async function copy(item: Item) {
 }
 
 function onLink(e: MouseEvent) {
+  const pre = (e.target as HTMLElement).closest('.code-copy')?.parentElement
+  if (pre) {
+    navigator.clipboard?.writeText(pre.querySelector('code')?.textContent || '')
+    pre.classList.add('copied')
+    setTimeout(() => pre.classList.remove('copied'), 1200)
+    return
+  }
   const a = (e.target as HTMLElement).closest('a[data-ext]') as HTMLAnchorElement | null
   if (a) {
     e.preventDefault()
@@ -192,9 +211,12 @@ defineExpose({ focus: () => input.value?.focus() })
     </header>
     <header v-else class="head full">
       <div class="grow">
-        <div class="name">{{ t('chat') }}</div>
         <div class="model ellipsis">{{ p.name }} · {{ p.model }}</div>
       </div>
+      <button v-if="codeAvailable()" class="project" :title="settings.workspace || t('chooseFolder')" @click="chooseProject">
+        <Folder :size="14" weight="fill" />
+        <span class="ellipsis">{{ settings.workspace ? projectName : t('noProject') }}</span>
+      </button>
       <IconButton :icon="Trash2" :label="t('newChat')" :size="30" :disabled="!conversation.length" @click="clearConversation" />
       <IconButton v-if="isWindows() && mode === 'panel'" :icon="Minimize2" :label="t('miniChat')" :size="30" @click="open('chat')" />
     </header>
@@ -228,14 +250,42 @@ defineExpose({ focus: () => input.value?.focus() })
           <div v-if="item.plan?.length" class="plan">
             <div class="plan-title">{{ t('plan') }}</div>
             <div v-for="(s, i) in item.plan" :key="i" class="plan-step" :class="{ done: s.done }">
-              <span class="box"><Check v-if="s.done" :size="11" :stroke-width="3" /></span>
+              <span class="box"><Check v-if="s.done" :size="11" weight="bold" /></span>
               <span>{{ s.text }}</span>
             </div>
           </div>
           <div v-if="item.steps?.length" class="steps">
-            <div v-for="s in item.steps" :key="s.id" class="step">
-              <StatusIcon :state="s.state" :size="15" />
-              <span class="ellipsis">{{ s.label }}</span>
+            <div v-for="s in item.steps" :key="s.id" class="step-wrap">
+              <button class="step" :class="{ more: !!(s.output || s.diff) }" :disabled="!(s.output || s.diff)" @click="toggle(s.id)">
+                <StatusIcon :state="s.state" :size="15" />
+                <span class="ellipsis">{{ s.label }}</span>
+                <span v-if="s.state === 'stopped'" class="faint">{{ t('stepStopped') }}</span>
+                <ChevronDown v-if="s.output || s.diff" :size="12" class="chev" :class="{ up: openSteps.has(s.id) }" />
+              </button>
+              <div v-if="openSteps.has(s.id)" class="out">
+                <template v-if="s.diff">
+                  <pre v-if="s.diff.removed" class="del">{{ s.diff.removed }}</pre>
+                  <pre v-if="s.diff.added" class="add">{{ s.diff.added }}</pre>
+                </template>
+                <pre v-if="s.output">{{ s.output }}</pre>
+              </div>
+            </div>
+          </div>
+          <div v-if="item.approval" class="approve">
+            <div class="approve-head">
+              <component :is="item.approval.kind === 'run' ? Terminal : FileCode" :size="16" weight="fill" />
+              <span>{{ item.approval.kind === 'run' ? t('approveRun') : t('approveWrite') }}</span>
+            </div>
+            <code class="approve-title">{{ item.approval.title }}</code>
+            <div v-if="item.approval.detail" class="faint small ellipsis">{{ item.approval.detail }}</div>
+            <div v-if="item.approval.diff" class="out">
+              <pre v-if="item.approval.diff.removed" class="del">{{ item.approval.diff.removed }}</pre>
+              <pre v-if="item.approval.diff.added" class="add">{{ item.approval.diff.added }}</pre>
+            </div>
+            <div class="approve-actions">
+              <button class="btn primary" @click="item.approval.answer?.(true)">{{ t('approveYes') }}</button>
+              <button class="btn" @click="item.approval.answer?.(true, true)">{{ t('approveAlways') }}</button>
+              <button class="btn" @click="item.approval.answer?.(false)">{{ t('approveNo') }}</button>
             </div>
           </div>
           <ImageGrid v-for="set in item.images" :key="set.id" :set="set" />
@@ -288,6 +338,7 @@ defineExpose({ focus: () => input.value?.focus() })
         @blur="focusOut"
         @paste="onPaste"
       />
+      <span v-if="busy && isWindows()" class="esc faint">{{ t('escToStop') }}</span>
       <IconButton v-if="busy" :icon="Square" :label="t('stop')" :size="32" filled tip="top" @click="stop" />
       <IconButton v-else-if="!text.trim() && !attachments.length" :icon="Mic" :label="t('dictate')" :size="32" :active="listening" :disabled="callActive" tip="top" @click="dictate" />
       <IconButton v-else :icon="ArrowUp" :label="t('send')" :size="32" filled tip="top" @click="send" />
@@ -534,6 +585,143 @@ defineExpose({ focus: () => input.value?.focus() })
   color: var(--muted);
   min-width: 0;
   animation: rise var(--t-mid) var(--ease);
+}
+.step-wrap {
+  min-width: 0;
+}
+button.step {
+  width: 100%;
+  text-align: left;
+  border-radius: 6px;
+  padding: 1px 4px;
+  margin-left: -4px;
+}
+button.step.more:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+button.step:disabled {
+  cursor: default;
+}
+.chev {
+  flex: none;
+  transition: transform var(--t-fast);
+}
+.chev.up {
+  transform: rotate(180deg);
+}
+.faint {
+  color: var(--faint);
+}
+.out {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.out pre {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 180px;
+  overflow: auto;
+  font: 11.5px/1.45 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--raised);
+}
+.out pre.del {
+  background: rgb(255 93 93 / 0.1);
+  color: color-mix(in srgb, var(--bad) 70%, var(--ink));
+}
+.out pre.add {
+  background: rgb(60 207 122 / 0.1);
+  color: color-mix(in srgb, var(--ok) 70%, var(--ink));
+}
+.approve {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  animation: rise var(--t-mid) var(--ease);
+}
+.approve-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--warn);
+}
+.approve-title {
+  font: 12px/1.4 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  word-break: break-all;
+}
+.approve-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--raised-2);
+  font-size: 12.5px;
+}
+.btn:hover {
+  background: var(--line);
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.project {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+}
+.project:hover {
+  background: var(--raised-2);
+  color: var(--ink);
+}
+.esc {
+  align-self: center;
+  font-size: 11px;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.text :deep(pre) {
+  position: relative;
+}
+.text :deep(.code-copy) {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--raised-2);
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.text :deep(pre:hover .code-copy) {
+  opacity: 1;
+}
+.text :deep(pre.copied .code-copy) {
+  color: var(--ok);
+  opacity: 1;
 }
 .reasoning {
   font-size: 12px;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Generated images. While loading, a field of dots ripples; when ready the picture resolves in.
 import { computed, ref } from 'vue'
-import { Wallpaper, Download, Maximize2, RotateCw } from '@lucide/vue'
+import { Wallpaper, Download, Maximize2, RotateCw } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import type { ImageSet } from '../../lib/ai/images'
 import { picker, render } from '../../lib/ai/images'

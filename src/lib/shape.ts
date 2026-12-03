@@ -44,7 +44,7 @@ export function capsule(w: number, h: number, r: number): string {
  * Half resolution is plenty; the result is cached per size.
  */
 const cache = new Map<string, string>()
-export function lensMap(W: number, H: number, box: { x: number; y: number; w: number; h: number; r: number; flatTop: boolean }, band = 18): string {
+export function lensMap(W: number, H: number, box: { x: number; y: number; w: number; h: number; r: number; flatTop: boolean }, band = 28): string {
   const key = [W, H, box.x, box.y, box.w, box.h, box.r, +box.flatTop, band].map(Math.round).join(',')
   const hit = cache.get(key)
   if (hit) return hit

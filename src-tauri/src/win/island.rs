@@ -25,6 +25,10 @@ pub struct Island {
     rects: Arc<Mutex<Vec<Rect>>>,
     keys: Arc<Mutex<Vec<i32>>>,
     focused: Arc<AtomicBool>,
+    /// Set after anything that may have touched window styles; the watcher re-applies click-through.
+    force: Arc<AtomicBool>,
+    /// The agent is running; Esc stops it and real mouse movement is left alone.
+    agent: Arc<AtomicBool>,
 }
 
 impl Default for Island {
@@ -34,6 +38,8 @@ impl Default for Island {
             // F8 + G
             keys: Arc::new(Mutex::new(vec![0x77, 0x47])),
             focused: Arc::new(AtomicBool::new(false)),
+            force: Arc::new(AtomicBool::new(false)),
+            agent: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -55,7 +61,8 @@ pub fn start_threads(app: &AppHandle) {
     let state = app.state::<Island>();
     let rects = state.rects.clone();
     let keys = state.keys.clone();
-    let focused = state.focused.clone();
+    let force = state.force.clone();
+    let agent = state.agent.clone();
     let handle = app.clone();
     std::thread::spawn(move || {
         let Some(win) = handle.get_webview_window(LABEL) else { return };
@@ -67,6 +74,8 @@ pub fn start_threads(app: &AppHandle) {
         let mut tick: u32 = 0;
         let mut events = super::events::Watch::default();
         let mut near = true;
+        let mut esc_down = false;
+        let mut healed = std::time::Instant::now();
         loop {
             // Fast polling only while the cursor is near the island; far away 60 ms is plenty for hover and the chord.
             std::thread::sleep(Duration::from_millis(if near || inside { 16 } else { 60 }));
@@ -83,11 +92,19 @@ pub fn start_threads(app: &AppHandle) {
                 let hit = list.iter().any(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
                 near = list.iter().any(|r| x >= r.x - 120.0 && x <= r.x + r.w + 120.0 && y <= r.y + r.h + 120.0);
                 drop(list);
-                let interactive = hit || focused.load(Ordering::Relaxed) && hit;
-                if interactive != inside {
-                    inside = interactive;
+                // Self-healing: once a second (or when asked) the click-through state is applied again,
+                // so the transparent window can never keep swallowing clicks outside the island.
+                let heal = force.swap(false, Ordering::Relaxed) || healed.elapsed() > Duration::from_secs(1);
+                if heal {
+                    healed = std::time::Instant::now();
+                }
+                if hit != inside || heal {
+                    if hit != inside {
+                        let _ = handle.emit("island-hover", hit);
+                    }
+                    inside = hit;
                     let _ = win.set_ignore_cursor_events(!inside);
-                    let _ = handle.emit("island-hover", inside);
+                    enforce(&win, !inside);
                 }
             }
             if tick % 30 == 7 {
@@ -100,6 +117,13 @@ pub fn start_threads(app: &AppHandle) {
                     let _ = handle.emit("fullscreen", full);
                 }
             }
+            if agent.load(Ordering::Relaxed) {
+                let esc = unsafe { GetAsyncKeyState(0x1B) } as u16 & 0x8000 != 0;
+                if esc && !esc_down {
+                    let _ = handle.emit("agent-abort", ());
+                }
+                esc_down = esc;
+            }
             if tick % 2 == 0 {
                 let combo = keys.lock().unwrap().clone();
                 let down = !combo.is_empty()
@@ -111,6 +135,37 @@ pub fn start_threads(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Checks the real extended style, not tao's cached flags, and fixes it if something reset it.
+fn enforce(win: &tauri::WebviewWindow, through: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
+    let Ok(h) = win.hwnd() else { return };
+    let hwnd = HWND(h.0);
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let want = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
+        let has = ex & WS_EX_TRANSPARENT.0 as isize != 0;
+        if through && !has {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | want);
+        } else if !through && has {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_TRANSPARENT.0 as isize));
+        }
+    }
+}
+
+/// Re-apply click-through after the window was shown, hidden or restyled.
+pub fn resync(app: &AppHandle, win: &tauri::WebviewWindow) {
+    let state = app.state::<Island>();
+    let _ = win.set_ignore_cursor_events(true);
+    enforce(win, true);
+    state.force.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn agent_busy(state: tauri::State<'_, Island>, on: bool) {
+    state.agent.store(on, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -131,6 +186,7 @@ pub fn focus_island(app: AppHandle, state: tauri::State<'_, Island>) {
 #[tauri::command]
 pub fn blur_island(state: tauri::State<'_, Island>) {
     state.focused.store(false, Ordering::Relaxed);
+    state.force.store(true, Ordering::Relaxed);
 }
 
 #[tauri::command]

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { stripMood } from '../mascot'
 import { fitBudget, type Msg } from '../ai/llm'
-import { kindFromCode } from '../fx'
 import { parseName } from '../ai/agent'
 
 describe('agent helpers', () => {
@@ -29,10 +28,4 @@ describe('agent helpers', () => {
     expect(out.messages[out.messages.length - 1]).toEqual(msgs[msgs.length - 1])
   })
 
-  it('maps weather codes to effects', () => {
-    expect(kindFromCode(73)).toBe('snow')
-    expect(kindFromCode(63)).toBe('rain')
-    expect(kindFromCode(99)).toBe('hail')
-    expect(kindFromCode(0)).toBe(null)
-  })
 })

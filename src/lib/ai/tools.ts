@@ -8,8 +8,9 @@ import { provider } from '../settings'
 import { createSet, render, picker, type ImageSet } from './images'
 import { gaze, react } from '../mascot'
 import { memory, remember } from './memory'
+import { codeTools, codeAvailable, type CodeCtx } from './code'
 
-export interface ToolContext {
+export interface ToolContext extends CodeCtx {
   showImages: (set: ImageSet) => void
   attachScreenshot: (dataUrl: string, note: string) => void
   setPlan: (steps: { text: string; done: boolean }[]) => void
@@ -339,6 +340,8 @@ const tools: Tool[] = [
     },
   },
 ]
+
+tools.push(...codeTools.map((c) => ({ def: c.def, when: codeAvailable, run: c.run })))
 
 async function canSee() {
   const p = provider()

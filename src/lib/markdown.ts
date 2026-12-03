@@ -12,12 +12,14 @@ function inline(s: string) {
     .replace(/(^|\s)(https?:\/\/[^\s<]+[^\s<.,!?)])/g, '$1<a href="$2" data-ext>$2</a>')
 }
 
+const copyLabel = () => (document.documentElement.lang === 'en' ? 'Copy' : 'Копировать')
+
 export function md(src: string): string {
   const out: string[] = []
   const blocks = src.split(/```/)
   blocks.forEach((block, i) => {
     if (i % 2 === 1) {
-      out.push(`<pre><code>${esc(block.replace(/^[a-z]*\n/, ''))}</code></pre>`)
+      out.push(`<pre><code>${esc(block.replace(/^[a-z0-9+#-]*\n/i, ''))}</code><button type="button" class="code-copy">${copyLabel()}</button></pre>`)
       return
     }
     let list: 'ul' | 'ol' | null = null

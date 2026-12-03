@@ -118,11 +118,13 @@ export async function httpStream(req: HttpReq, onChunk: (text: string) => void, 
   }
   const abort = () => invoke('http_abort', { id }).catch(() => {})
   signal?.addEventListener('abort', abort)
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
   try {
     await invoke('http_stream', { id, req, onEvent: channel })
   } finally {
     signal?.removeEventListener('abort', abort)
   }
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
   return status
 }
 

@@ -5,7 +5,8 @@ import { toolDefs, runTool, type ToolContext } from './tools'
 import type { ImageSet } from './images'
 import { settings, provider } from '../settings'
 import { memory } from './memory'
-import { platform } from '../bridge'
+import { platform, tryCall, on, inTauri } from '../bridge'
+import { codePrompt, codeAvailable, type Approval } from './code'
 import { setMood, react, stripMood, type Mood } from '../mascot'
 import { pushActivity, updateActivity } from '../activity'
 import { t, type Key } from '../i18n'
@@ -15,7 +16,14 @@ export interface Step {
   id: string
   name: string
   label: string
-  state: 'run' | 'ok' | 'fail'
+  state: 'run' | 'ok' | 'fail' | 'stopped'
+  output?: string
+  diff?: { removed: string; added: string }
+}
+
+export interface PendingApproval extends Approval {
+  id: string
+  answer?: (ok: boolean, always?: boolean) => void
 }
 
 export interface Item {
@@ -29,12 +37,17 @@ export interface Item {
   plan?: { text: string; done: boolean }[]
   images?: ImageSet[]
   error?: string
+  approval?: PendingApproval | null
 }
 
 export const conversation = reactive<Item[]>(loadConversation())
 export const busy = ref(false)
 let api: Msg[] = []
 let controller: AbortController | null = null
+let current: Item | null = null
+let shellId: string | null = null
+let runNo = 0
+let abortListen = false
 
 function loadConversation(): Item[] {
   try {
@@ -56,9 +69,30 @@ export function clearConversation() {
   persist()
 }
 
+/** Stops everything at once: the request, a running command, a pending approval, the UI state. */
 export function stop() {
   controller?.abort()
   controller = null
+  if (shellId) tryCall('shell_kill', { id: shellId })
+  shellId = null
+  if (current) {
+    current.approval?.answer?.(false)
+    current.approval = null
+    for (const s of current.steps || []) if (s.state === 'run') s.state = 'stopped'
+    if (current.state === 'thinking' || current.state === 'streaming') current.state = 'stopped'
+  }
+  runNo++
+  busy.value = false
+  tryCall('agent_busy', { on: false })
+}
+
+function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'))
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('aborted', 'AbortError'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
 }
 
 const stepKeys: Record<string, Key> = {
@@ -83,6 +117,13 @@ const stepKeys: Record<string, Key> = {
   close_app: 'stepClose',
   remember: 'stepRemember',
   screenshot: 'stepScreenshot',
+  open_project: 'stepProject',
+  list_files: 'stepList',
+  read_file: 'stepReadFile',
+  search_code: 'stepSearchCode',
+  edit_file: 'stepEdit',
+  write_file: 'stepWrite',
+  run_command: 'stepRun',
 }
 
 function stepLabel(name: string, args: string): string {
@@ -93,7 +134,7 @@ function stepLabel(name: string, args: string): string {
     /* partial json */
   }
   const base = stepKeys[name] ? t(stepKeys[name]) : name
-  const detail = a.name || a.query || a.process || a.text?.slice?.(0, 40) || a.url?.replace?.(/^https?:\/\//, '').slice(0, 40) || a.label || a.time || a.keys?.join?.('+') || ''
+  const detail = a.path || a.command?.slice?.(0, 60) || a.pattern || a.name || a.query || a.process || a.text?.slice?.(0, 40) || a.url?.replace?.(/^https?:\/\//, '').slice(0, 40) || a.label || a.time || a.keys?.join?.('+') || ''
   return detail && name !== 'update_plan' ? `${base}: ${detail}` : base
 }
 
@@ -124,7 +165,7 @@ Tools:
 - For wallpapers, generate_images with aspect "wide" and let the user pick, unless they asked to set one directly.
 - When you learn a lasting fact about the user (preferences, projects, people), call remember.
 - Never claim you did something unless a tool confirmed it. If something is impossible, say so in one sentence.
-- Never ask for passwords and never store them.`
+- Never ask for passwords and never store them.${codeAvailable() ? codePrompt() : ''}`
 }
 
 /** Picks a name out of the first answer to "what is your name". */
@@ -157,12 +198,19 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
   if (busy.value) stop()
   const trimmed = text.trim()
   if (!trimmed && !opts.attachments?.length) return ''
+  if (!abortListen && inTauri) {
+    abortListen = true
+    on('agent-abort', () => busy.value && stop())
+  }
+  const my = ++runNo
   busy.value = true
+  tryCall('agent_busy', { on: true })
   controller = new AbortController()
   const signal = controller.signal
   conversation.push({ id: crypto.randomUUID(), role: 'user', text: trimmed, attachments: opts.attachments })
   const item: Item = reactive({ id: crypto.randomUUID(), role: 'assistant', text: '', state: 'thinking', steps: [], images: [] }) as Item
   conversation.push(item)
+  current = item
   setMood('thinking')
   const actId = pushActivity({ kind: 'agent', state: 'progress', title: t('thinking'), detail: trimmed.slice(0, 60) })
 
@@ -178,40 +226,67 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     // Rebuild short text history from the persisted conversation.
     for (const i of conversation.slice(-14, -2)) if (i.text) api.push({ role: i.role, content: i.text })
   }
+  const base = api.length
   api.push({ role: 'user', content: userContent })
   if (opts.hidden) api.push({ role: 'system', content: opts.hidden })
   if (api.length > 40) api = api.slice(-40)
 
+  let step: Step | null = null
   const ctx: ToolContext = {
     showImages: (set) => item.images!.push(set),
     attachScreenshot: (dataUrl, note) => {
       pendingImages.push({ dataUrl, note })
     },
     setPlan: (steps) => (item.plan = steps),
+    output: (text, diff) => {
+      if (!step) return
+      if (text) step.output = text
+      if (diff) step.diff = diff
+    },
+    runId: (id) => (shellId = id),
+    confirm: (a) => {
+      if (settings.autoApprove || signal.aborted) return Promise.resolve(!signal.aborted)
+      setMood('confused')
+      return new Promise<boolean>((resolve) => {
+        item.approval = {
+          ...a,
+          id: crypto.randomUUID(),
+          answer: (ok, always) => {
+            if (always) settings.autoApprove = true
+            item.approval = null
+            setMood('working')
+            resolve(ok)
+          },
+        }
+      })
+    },
   }
   const pendingImages: { dataUrl: string; note: string }[] = []
   let useTools = true
   let faceMood: Mood = 'happy'
   try {
-    for (let round = 0; round < 10; round++) {
+    for (let round = 0; round < 30; round++) {
+      if (signal.aborted) throw new DOMException('aborted', 'AbortError')
       const messages: Msg[] = [{ role: 'system', content: systemPrompt() }, ...api]
       let res
       try {
-        res = await chat({
+        res = await abortable(chat({
           messages,
           tools: useTools ? toolDefs() : undefined,
           vision,
           signal,
           onDelta: (txt) => {
+            if (signal.aborted) return
             const v = stripMood(txt)
             if (v.mood) setMood(v.mood)
             item.text = v.text
             item.state = 'streaming'
           },
           onReasoning: (r) => (item.reasoning = r),
-        })
+        }), signal)
       } catch (e: any) {
         const msg = String(e?.message || e)
+        if (e?.name === 'AbortError' || signal.aborted) throw e
         if (useTools && /tool|function/i.test(msg) && /40\d/.test(msg)) {
           useTools = false
           continue
@@ -229,13 +304,15 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
       if (res.content) item.text = stripMood(res.content).text
       setMood('working')
       for (const tc of res.toolCalls) {
-        const step: Step = reactive({ id: tc.id, name: tc.function.name, label: stepLabel(tc.function.name, tc.function.arguments), state: 'run' }) as Step
-        if (tc.function.name !== 'update_plan') item.steps!.push(step)
-        updateActivity(actId, { title: step.label })
-        const out = await runTool(tc.function.name, tc.function.arguments, ctx)
-        step.state = /^(error|unknown|failed|app ".*" not found)/.test(out) ? 'fail' : 'ok'
-        api.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: out.slice(0, 8000) })
         if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+        const s: Step = reactive({ id: tc.id, name: tc.function.name, label: stepLabel(tc.function.name, tc.function.arguments), state: 'run' }) as Step
+        step = s
+        if (tc.function.name !== 'update_plan') item.steps!.push(s)
+        updateActivity(actId, { title: s.label })
+        const out = await abortable(runTool(tc.function.name, tc.function.arguments, ctx), signal)
+        s.state = /^(error|unknown|failed|app ".*" not found|the user declined|timed out)/.test(out) || /^exit code [1-9]/.test(out) ? 'fail' : 'ok'
+        step = null
+        api.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: out.slice(0, 12000) })
       }
       if (pendingImages.length) {
         vision = true
@@ -257,6 +334,12 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
   } catch (e: any) {
     if (e?.name === 'AbortError' || signal.aborted) {
       item.state = 'stopped'
+      item.approval = null
+      for (const st of item.steps || []) if (st.state === 'run') st.state = 'stopped'
+      // Keep the API history consistent: drop the half-finished tool exchange of this turn.
+      api.splice(base)
+      api.push({ role: 'user', content: typeof userContent === 'string' ? userContent : trimmed })
+      if (item.text) api.push({ role: 'assistant', content: item.text + ' (stopped by the user)' })
       updateActivity(actId, { state: 'fail', title: t('stopped'), ttl: 1500 })
       setMood('idle')
       return ''
@@ -271,8 +354,12 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     api.pop()
     return ''
   } finally {
-    busy.value = false
-    controller = null
+    if (my === runNo) {
+      busy.value = false
+      controller = null
+      current = null
+      tryCall('agent_busy', { on: false })
+    }
     persist()
     void textOf
   }

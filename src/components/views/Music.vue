@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Expanded player: cover, seek, controls, synced lyrics and today's listening stats.
 import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { SkipBack, SkipForward, Play, Pause, MicVocal, ChartNoAxesColumn } from '@lucide/vue'
+import { SkipBack, SkipForward, Play, Pause, MicVocal, ChartNoAxesColumn } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Equalizer from '../ui/Equalizer.vue'
 import { track, accent, lyrics, plainLyrics, stats, livePosition, control, loadLyrics, wantFast } from '../../lib/media'

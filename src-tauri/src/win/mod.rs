@@ -3,7 +3,7 @@
 pub mod apps;
 pub mod backdrop;
 mod events;
-pub mod fx;
+pub mod code;
 pub mod input;
 pub mod island;
 pub mod media;
@@ -27,6 +27,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(backdrop::Backdrop::default());
     app.manage(record::Recording::default());
     app.manage(stt::Stt::default());
+    app.manage(code::Shells::default());
     island::place(&handle);
     island::start_threads(&handle);
     downloads::watch(&handle);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The expanded island: a rail of icons on the left, one view on the right.
 import { computed, markRaw } from 'vue'
-import { House, MessageSquare, Activity, Timer, Sparkles, Smartphone, Settings as Cog, Pin, PinOff, X } from '@lucide/vue'
+import { House, MessageSquare, Activity, Timer, Sparkles, Smartphone, Settings as Cog, Pin, PinOff, X } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Mascot from '../island/Mascot.vue'
 import Home from '../views/Home.vue'
@@ -32,14 +32,16 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
   <div class="panel">
     <nav class="rail">
       <button class="me" :aria-label="t('openChat')" @click="open('chat')"><Mascot :size="28" /></button>
-      <IconButton v-for="x in tabs" :key="x.id" :icon="x.icon" :label="x.label" :size="36" :active="tab === x.id" tip="right" @click="tab = x.id" />
-      <div class="grow" />
-      <IconButton :icon="pinned ? PinOff : Pin" :label="pinned ? t('unpin') : t('pin')" :size="32" tip="right" :active="pinned" @click="pinned = !pinned" />
-      <IconButton :icon="X" :label="t('close')" :size="32" tip="right" @click="collapse" />
+      <button v-for="x in tabs" :key="x.id" class="tab" :class="{ on: tab === x.id }" :aria-label="x.label" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id">
+        <span class="tab-ico"><component :is="x.icon" :size="20" :weight="tab === x.id ? 'fill' : 'regular'" /></span>
+        <span class="tab-cap">{{ x.label }}</span>
+      </button>
     </nav>
     <main class="body">
       <div class="head">
         <h2>{{ tabs.find((x) => x.id === tab)?.label }}</h2>
+        <IconButton :icon="pinned ? PinOff : Pin" :label="pinned ? t('unpin') : t('pin')" :size="30" :active="pinned" @click="pinned = !pinned" />
+        <IconButton :icon="X" :label="t('close')" :size="30" @click="collapse" />
       </div>
       <Transition name="swap" mode="out-in">
         <KeepAlive :include="['Chat']">
@@ -60,10 +62,56 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 56px;
+  gap: 2px;
+  width: 68px;
+  overflow-y: auto;
+  scrollbar-width: none;
   padding: 12px 0;
   border-right: 1px solid var(--line);
+}
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  width: 60px;
+  padding: 4px 0 3px;
+  border-radius: 10px;
+  color: var(--muted);
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.tab-ico {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  transition: background var(--t-fast);
+}
+.tab-cap {
+  max-width: 58px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab:hover .tab-ico {
+  background: var(--raised);
+}
+.tab.on {
+  color: var(--ink);
+}
+.tab.on .tab-ico {
+  background: var(--raised-2);
+  color: var(--accent);
+}
+.tab:active .tab-ico {
+  transform: scale(0.94);
 }
 .me {
   margin-bottom: 8px;
@@ -79,8 +127,15 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
   flex-direction: column;
   padding: 12px 16px 14px;
 }
+.head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -2px -6px 8px 0;
+}
 .head h2 {
-  margin: 2px 0 10px;
+  flex: 1;
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
 }

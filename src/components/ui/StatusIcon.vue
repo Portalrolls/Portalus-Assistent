@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Spinner that morphs into a drawn check or cross. Used by every activity in the app.
-defineProps<{ state: 'progress' | 'done' | 'fail' | 'idle' | 'run' | 'ok'; size?: number; progress?: number }>()
+defineProps<{ state: 'progress' | 'done' | 'fail' | 'idle' | 'run' | 'ok' | 'stopped'; size?: number; progress?: number }>()
 </script>
 
 <template>
@@ -20,6 +20,7 @@ defineProps<{ state: 'progress' | 'done' | 'fail' | 'idle' | 'run' | 'ok'; size?
       <path d="M8.5 8.5l7 7" />
       <path d="M15.5 8.5l-7 7" style="animation-delay: 120ms" />
     </g>
+    <rect v-else-if="state === 'stopped'" class="stopmark" x="8.5" y="8.5" width="7" height="7" rx="1.5" />
   </svg>
 </template>
 
@@ -63,6 +64,14 @@ circle {
   stroke: var(--bad);
   stroke-dasharray: 63 0;
   animation: close 360ms var(--ease) both;
+}
+.stopped .ring {
+  animation: none;
+  stroke: var(--muted);
+  stroke-dasharray: 63 0;
+}
+.stopmark {
+  fill: var(--muted);
 }
 .idle .ring {
   animation: none;

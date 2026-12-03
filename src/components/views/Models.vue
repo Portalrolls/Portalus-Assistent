@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // AI providers, API keys (stored encrypted by the OS, never in the repo), local models via Ollama.
 import { ref, onMounted, computed, watch } from 'vue'
-import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw } from '@lucide/vue'
+import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Segmented from '../ui/Segmented.vue'
 import StatusIcon from '../ui/StatusIcon.vue'

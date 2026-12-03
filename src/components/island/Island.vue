@@ -67,6 +67,10 @@ onUnmounted(() => {
   setRegion(null)
 })
 
+// The refracting rim: thin on the small pill so its centre stays clear, wider on big surfaces.
+const band = (h: number) => Math.max(7, Math.min(30, h * 0.3))
+const lensScale = computed(() => Math.round(band(box.value.h) * 2.4))
+
 const lens = computed(() => {
   if (!glass.value) return null
   const f = frame.value
@@ -75,14 +79,14 @@ const lens = computed(() => {
     // frame coordinates are window-relative; the island is centred, so anchor to its centre
     const left = f.x - window.innerWidth / 2
     const y = f.y - top.value
-    const map = lensMap(f.w, f.h, { x: -left - W / 2 + e, y: -y + (attached.value ? -40 : 0), w, h: h - (attached.value ? -40 : 0), r, flatTop: attached.value })
+    const map = lensMap(f.w, f.h, { x: -left - W / 2 + e, y: -y + (attached.value ? -40 : 0), w, h: h - (attached.value ? -40 : 0), r, flatTop: attached.value }, band(h))
     return { url: f.url, left, y, fw: f.w, fh: f.h, map, demo: false }
   }
   if (inTauri) return null
   // browser preview: the page wallpaper stands in for the desktop
   const fw = W + M * 2
   const fh = h + M * 2
-  const map = lensMap(fw, fh, { x: M + e, y: attached.value ? -40 + M : M, w, h: attached.value ? h + 40 : h, r, flatTop: attached.value })
+  const map = lensMap(fw, fh, { x: M + e, y: attached.value ? -40 + M : M, w, h: attached.value ? h + 40 : h, r, flatTop: attached.value }, band(h))
   return { url: '', left: -fw / 2, y: -M, fw, fh, map, demo: true }
 })
 
@@ -129,9 +133,9 @@ function onBody() {
       <template v-if="lens">
         <svg class="defs" width="0" height="0" aria-hidden="true">
           <filter id="portalus-lens" x="0" y="0" :width="lens.fw" :height="lens.fh" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="7" edgeMode="duplicate" result="soft" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" edgeMode="duplicate" result="soft" />
             <feImage :href="lens.map" x="0" y="0" :width="lens.fw" :height="lens.fh" preserveAspectRatio="none" result="map" />
-            <feDisplacementMap in="soft" in2="map" scale="44" xChannelSelector="R" yChannelSelector="G" />
+            <feDisplacementMap in="soft" in2="map" :scale="lensScale" xChannelSelector="R" yChannelSelector="G" />
           </filter>
         </svg>
         <div
@@ -208,11 +212,19 @@ function onBody() {
   background: var(--island-fill);
   transition: background var(--t-mid);
 }
+/* Expanded solid surfaces sit a step above pure black, like a system flyout. */
+.island:not(.m-compact) .fill {
+  background: var(--panel-fill, var(--island-fill));
+}
 .glass .fill {
-  background: rgb(var(--surface-rgb) / 0.36);
+  background: rgb(var(--surface-rgb) / 0.18);
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / 0.28),
+    inset -1px -1px 0 rgb(255 255 255 / 0.1),
+    inset 0 0 18px rgb(255 255 255 / 0.05);
 }
 .glass .island:not(.m-compact) .fill {
-  background: rgb(var(--surface-rgb) / 0.62);
+  background: rgb(var(--surface-rgb) / 0.5);
 }
 [data-tone='light'] .glass .fill {
   background: rgb(var(--surface-rgb) / 0.46);
@@ -223,7 +235,7 @@ function onBody() {
 .pane {
   position: absolute;
   background-size: 100% 100%;
-  filter: url(#portalus-lens) saturate(1.6);
+  filter: url(#portalus-lens) saturate(1.4) brightness(0.92);
 }
 .defs {
   position: absolute;

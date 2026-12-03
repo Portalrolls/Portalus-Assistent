@@ -6,17 +6,24 @@ import { t } from './i18n'
 import { capsChanged } from './events'
 import { settings } from './settings'
 
-export const devices = reactive({ mic: false, camera: false, capsLock: false, layout: '', headphones: '' })
+export const devices = reactive({ mic: false, camera: false, micApp: '', cameraApp: '', call: '', callSince: 0, capsLock: false, layout: '', headphones: '' })
 let timer = 0
 let paused = false
 
 async function poll() {
   if (isWindows()) {
-    const d = await tryCall<{ mic_in_use: boolean; camera_in_use: boolean; caps_lock: boolean; layout: string }>('sys_devices')
+    const d = await tryCall<{ mic_in_use: boolean; camera_in_use: boolean; mic_app: string; camera_app: string; call: string; caps_lock: boolean; layout: string }>('sys_devices')
     if (d) {
       if (d.caps_lock !== devices.capsLock && timer) capsChanged(d.caps_lock)
       devices.mic = d.mic_in_use
       devices.camera = d.camera_in_use
+      devices.micApp = d.mic_app
+      devices.cameraApp = d.camera_app
+      if (d.call !== devices.call) {
+        devices.callSince = d.call ? Date.now() : 0
+        if (d.call && timer && settings.activities.calls) pushActivity({ id: 'pc-call', kind: 'info', state: 'done', title: t('callOnPc'), detail: d.call, ttl: 4000 })
+      }
+      devices.call = d.call
       devices.capsLock = d.caps_lock
       devices.layout = d.layout
     }

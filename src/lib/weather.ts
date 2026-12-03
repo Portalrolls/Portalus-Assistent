@@ -1,10 +1,11 @@
 import { reactive, markRaw, type Component } from 'vue'
-import { Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning } from '@lucide/vue'
+import { Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning } from './icons'
 import { httpJson } from './bridge'
 import { settings } from './settings'
 
 export const weather = reactive({
   ready: false,
+  failed: false,
   temp: 0,
   code: 0,
   wind: 0,
@@ -31,6 +32,7 @@ async function locate(): Promise<{ lat: number; lon: number; place: string }> {
 export async function refreshWeather(force = false) {
   if (!force && Date.now() - last < 20 * 60_000) return
   last = Date.now()
+  weather.failed = false
   try {
     const loc = await locate()
     const q = new URLSearchParams({
@@ -57,6 +59,7 @@ export async function refreshWeather(force = false) {
       .map(({ hour, temp, code }) => ({ hour: hour === nowH ? -1 : hour, temp, code }))
     weather.ready = true
   } catch {
+    weather.failed = !weather.ready
     last = Date.now() - 18 * 60_000
   }
 }
