@@ -100,15 +100,6 @@ function onMove(ev: MouseEvent) {
 }
 watch(hovering, (h) => !h && (gaze.value = { x: 0, y: 0 }))
 
-// A short squash on every state change, like the real thing.
-const bump = ref(false)
-watch(
-  () => [mode.value, current.value?.id, current.value?.state],
-  () => {
-    bump.value = false
-    requestAnimationFrame(() => (bump.value = true))
-  },
-)
 
 function onBody() {
   if (track.available && track.title && !current.value) {
@@ -123,7 +114,7 @@ function onBody() {
     <div
       ref="el"
       class="island"
-      :class="['m-' + mode, { bump, sleeping: mood === 'sleeping' }]"
+      :class="['m-' + mode, { sleeping: mood === 'sleeping' }]"
       :style="style"
       @mouseenter="hovering = true"
       @mouseleave="hovering = false"
@@ -268,9 +259,6 @@ function onBody() {
 .glass .edge path {
   stroke: rgb(255 255 255 / 0.34);
 }
-.island.bump {
-  animation: bump var(--t-morph) var(--ease);
-}
 .stage {
   position: absolute;
   top: 0;
@@ -289,13 +277,5 @@ function onBody() {
 }
 .content-leave-to {
   opacity: 0;
-}
-@keyframes bump {
-  30% {
-    transform: scale(1.012, 0.988);
-  }
-}
-[data-motion='reduced'] .island.bump {
-  animation: none;
 }
 </style>
