@@ -127,7 +127,7 @@ internal class PortalusIslandView(
       scroll.translationY = -dp(6).toFloat()
       scroll.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(ease).start()
     }
-    eyes.mood = if (value) Eyes.HAPPY else Eyes.IDLE
+    eyes.mood = if (value) HAPPY else IDLE
     applyBackground()
     refresh()
     onExpand(value)
@@ -146,7 +146,7 @@ internal class PortalusIslandView(
     title.text = if (playing && track.isNotBlank() && !expanded) track else clock.format(Date())
     equalizer.playing = playing
     equalizer.visibility = if (playing) VISIBLE else INVISIBLE
-    if (eyes.mood != Eyes.HAPPY) eyes.mood = if (playing) Eyes.MUSIC else Eyes.IDLE
+    if (eyes.mood != HAPPY) eyes.mood = if (playing) MUSIC else IDLE
     play.kind = if (playing) "pause" else "play"
     play.contentDescription = if (playing) "Пауза" else "Играть"
     header.contentDescription = if (expanded) "Свернуть остров" else "Раскрыть остров"

@@ -151,10 +151,19 @@ jobs:
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           pnpm tauri ios init --ci
           pnpm tauri icon src-tauri/icons/icon.png
-      - name: Build unsigned IPA
+      - name: Build Rust library
         run: |
           pnpm build
+          cargo build --manifest-path src-tauri/Cargo.toml --release --lib --target aarch64-apple-ios --features tauri/custom-protocol
+          mkdir -p src-tauri/gen/apple/Externals/arm64/release src-tauri/gen/apple/Externals/arm64/Release
+          cp src-tauri/target/aarch64-apple-ios/release/libportalus_lib.a src-tauri/gen/apple/Externals/arm64/release/libapp.a
+          cp src-tauri/target/aarch64-apple-ios/release/libportalus_lib.a src-tauri/gen/apple/Externals/arm64/Release/libapp.a
+      - name: Build unsigned IPA
+        run: |
           cd src-tauri/gen/apple
+          # The Rust library is already built above; the Xcode phase that calls the Tauri CLI is replaced with a no-op.
+          perl -0pi -e 's/shellScript = "[^\n]*?xcode-script[^\n]*?";/shellScript = "true";/g' *.xcodeproj/project.pbxproj
+          grep -c 'xcode-script' *.xcodeproj/project.pbxproj || true
           SCHEME=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin)["project"]["schemes"]; print(next(x for x in s if x.endswith("_iOS")))')
           xcodebuild -scheme "$SCHEME" -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath build/Portalus.xcarchive archive \

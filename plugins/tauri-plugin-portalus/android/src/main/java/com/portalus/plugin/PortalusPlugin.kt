@@ -71,7 +71,7 @@ class PortalusPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun requestPermissions(invoke: Invoke) {
+  fun askPermissions(invoke: Invoke) {
     val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO)
     if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
     val missing = wanted.filter { ActivityCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED }

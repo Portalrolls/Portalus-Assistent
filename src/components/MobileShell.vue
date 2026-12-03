@@ -38,7 +38,7 @@ function onVisible() {
 }
 onMounted(() => {
   refresh()
-  native('requestPermissions').catch(() => {})
+  native('askPermissions').catch(() => {})
   document.addEventListener('visibilitychange', onVisible)
 })
 onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
