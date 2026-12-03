@@ -1,0 +1,289 @@
+<script setup lang="ts">
+// One surface that morphs between pill, activity, mini chat, player and full panel.
+// Attached to the top edge it grows out of the screen like a notch; floating it is a capsule.
+import { computed, defineAsyncComponent, ref, watch, onMounted, onUnmounted } from 'vue'
+import Compact from './Compact.vue'
+import { mode, shape, open, visible, hovering } from '../../lib/ui'
+import { track, wantFast } from '../../lib/media'
+import { current } from '../../lib/activity'
+import { settings } from '../../lib/settings'
+import { mood, gaze } from '../../lib/mascot'
+import { notch, capsule, lensMap } from '../../lib/shape'
+import { frame, glassOn, setRegion } from '../../lib/glass'
+import { inTauri } from '../../lib/bridge'
+
+const Chat = defineAsyncComponent(() => import('../views/Chat.vue'))
+const Music = defineAsyncComponent(() => import('../views/Music.vue'))
+const Panel = defineAsyncComponent(() => import('../panel/Panel.vue'))
+
+const props = defineProps<{ embedded?: boolean; attached?: boolean }>()
+const el = ref<HTMLElement>()
+defineExpose({ el })
+
+const attached = computed(() => props.attached ?? false)
+const scale = computed(() => (settings.size === 's' ? 0.9 : settings.size === 'l' ? 1.1 : 1))
+const box = computed(() => {
+  const s = shape.value
+  const compact = mode.value === 'compact'
+  const k = compact ? scale.value : 1
+  const w = Math.round(s.w * k * (compact ? settings.width : 1))
+  const h = Math.round(s.h * k)
+  const r = Math.round(s.r * k)
+  const e = attached.value ? (compact && h < 50 ? 9 : 15) : 0
+  return { w, h, r: attached.value ? Math.min(r, compact ? 15 : 30) : r, e, W: w + e * 2 }
+})
+const outline = computed(() => (attached.value ? notch(box.value.w, box.value.h, box.value.r, box.value.e) : capsule(box.value.w, box.value.h, box.value.r)))
+const fillPath = computed(() => (attached.value ? outline.value + ' Z' : outline.value))
+const style = computed(() => ({
+  width: `${box.value.W}px`,
+  height: `${box.value.h}px`,
+  clipPath: `path("${fillPath.value}")`,
+}))
+const bodyStyle = computed(() => ({ left: `${box.value.e}px`, width: `${box.value.w}px` }))
+// Expanded content keeps its final size while the surface grows around it, so nothing reflows mid-morph.
+const stage = computed(() => ({ width: `${shape.value.w}px`, height: `${shape.value.h}px` }))
+
+// ---------- glass ----------
+const M = 24
+const vw = ref(window.innerWidth)
+const vh = ref(window.innerHeight)
+const top = computed(() => (attached.value ? 0 : 8))
+const glass = computed(() => glassOn() && !props.embedded)
+function syncRegion() {
+  vw.value = window.innerWidth
+  vh.value = window.innerHeight
+  if (!glass.value || !visible.value) return setRegion(null)
+  const { W, h } = box.value
+  const x = window.innerWidth / 2 - W / 2 - M
+  setRegion({ x: Math.max(0, x), y: Math.max(0, top.value - M), w: W + M * 2, h: h + M + (top.value ? M : 0) + M }, hovering.value || mode.value !== 'compact')
+}
+watch([box, glass, visible, hovering, mode], syncRegion)
+onMounted(() => {
+  syncRegion()
+  window.addEventListener('resize', syncRegion)
+})
+onUnmounted(() => {
+  window.removeEventListener('resize', syncRegion)
+  setRegion(null)
+})
+
+const lens = computed(() => {
+  if (!glass.value) return null
+  const f = frame.value
+  const { W, h, e, w, r } = box.value
+  if (f) {
+    // frame coordinates are window-relative; the island is centred, so anchor to its centre
+    const left = f.x - window.innerWidth / 2
+    const y = f.y - top.value
+    const map = lensMap(f.w, f.h, { x: -left - W / 2 + e, y: -y + (attached.value ? -40 : 0), w, h: h - (attached.value ? -40 : 0), r, flatTop: attached.value })
+    return { url: f.url, left, y, fw: f.w, fh: f.h, map, demo: false }
+  }
+  if (inTauri) return null
+  // browser preview: the page wallpaper stands in for the desktop
+  const fw = W + M * 2
+  const fh = h + M * 2
+  const map = lensMap(fw, fh, { x: M + e, y: attached.value ? -40 + M : M, w, h: attached.value ? h + 40 : h, r, flatTop: attached.value })
+  return { url: '', left: -fw / 2, y: -M, fw, fh, map, demo: true }
+})
+
+// ---------- eyes follow the cursor ----------
+function onMove(ev: MouseEvent) {
+  if (!settings.eyesFollow || !el.value) return
+  const rc = el.value.getBoundingClientRect()
+  const x = (ev.clientX - (rc.left + 34)) / 140
+  const y = (ev.clientY - (rc.top + rc.height / 2)) / 60
+  gaze.value = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }
+}
+watch(hovering, (h) => !h && (gaze.value = { x: 0, y: 0 }))
+
+// A short squash on every state change, like the real thing.
+const bump = ref(false)
+watch(
+  () => [mode.value, current.value?.id, current.value?.state],
+  () => {
+    bump.value = false
+    requestAnimationFrame(() => (bump.value = true))
+  },
+)
+
+function onBody() {
+  if (track.available && track.title && !current.value) {
+    wantFast()
+    open('music')
+  } else open('panel', 'home')
+}
+</script>
+
+<template>
+  <div class="island-wrap" :class="{ hidden: !visible && !embedded, attached, glass, embedded }" :style="{ top: embedded ? undefined : top + 'px' }">
+    <div
+      ref="el"
+      class="island"
+      :class="['m-' + mode, { bump, sleeping: mood === 'sleeping' }]"
+      :style="style"
+      @mouseenter="hovering = true"
+      @mouseleave="hovering = false"
+      @mousemove="onMove"
+      @contextmenu.prevent="open('panel', 'settings')"
+    >
+      <template v-if="lens">
+        <svg class="defs" width="0" height="0" aria-hidden="true">
+          <filter id="portalus-lens" x="0" y="0" :width="lens.fw" :height="lens.fh" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="7" edgeMode="duplicate" result="soft" />
+            <feImage :href="lens.map" x="0" y="0" :width="lens.fw" :height="lens.fh" preserveAspectRatio="none" result="map" />
+            <feDisplacementMap in="soft" in2="map" scale="44" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+        <div
+          class="pane"
+          :class="{ demo: lens.demo }"
+          :style="{
+            left: `calc(50% + ${lens.left}px)`,
+            top: `${lens.y}px`,
+            width: `${lens.fw}px`,
+            height: `${lens.fh}px`,
+            backgroundImage: lens.url ? `url(${lens.url})` : 'var(--demo-wall)',
+            backgroundSize: lens.demo ? `${vw}px ${vh}px` : undefined,
+            backgroundPosition: lens.demo ? `${-(vw / 2 + lens.left)}px ${-(top + lens.y)}px` : undefined,
+          }"
+        />
+      </template>
+      <div class="fill" />
+      <div class="body" :style="bodyStyle">
+        <Transition name="content">
+          <Compact v-if="mode === 'compact'" key="compact" @mascot="open('chat')" @body="onBody" />
+          <div v-else-if="mode === 'chat'" key="chat" class="stage" :style="stage"><Chat compact /></div>
+          <div v-else-if="mode === 'music'" key="music" class="stage" :style="stage"><Music /></div>
+          <div v-else key="panel" class="stage" :style="stage"><Panel /></div>
+        </Transition>
+      </div>
+      <svg v-if="settings.outline" class="edge" aria-hidden="true">
+        <path :style="{ d: `path('${outline}')` }" />
+      </svg>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.island-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 10px 22px rgb(0 0 0 / 0.3));
+  transition:
+    transform var(--t-morph) var(--ease),
+    opacity var(--t-mid) var(--ease);
+}
+.island-wrap.embedded {
+  position: relative;
+  left: auto;
+  transform: none;
+}
+[data-tone='light'] .island-wrap {
+  filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.14));
+}
+[data-material='neu'] .island-wrap {
+  filter: drop-shadow(6px 8px 12px rgb(0 0 0 / 0.42)) drop-shadow(-3px -3px 8px rgb(255 255 255 / 0.04));
+}
+[data-material='neu'][data-tone='light'] .island-wrap {
+  filter: drop-shadow(6px 8px 12px rgb(150 152 165 / 0.45)) drop-shadow(-4px -4px 10px rgb(255 255 255 / 0.9));
+}
+.island-wrap.hidden {
+  transform: translate(-50%, calc(-100% - 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+.island {
+  position: relative;
+  color: var(--ink);
+  transition:
+    width var(--t-morph) var(--ease),
+    height var(--t-morph) var(--ease),
+    clip-path var(--t-morph) var(--ease);
+  contain: layout paint;
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--island-fill);
+  transition: background var(--t-mid);
+}
+.glass .fill {
+  background: rgb(var(--surface-rgb) / 0.36);
+}
+.glass .island:not(.m-compact) .fill {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+[data-tone='light'] .glass .fill {
+  background: rgb(var(--surface-rgb) / 0.46);
+}
+[data-tone='light'] .glass .island:not(.m-compact) .fill {
+  background: rgb(var(--surface-rgb) / 0.7);
+}
+.pane {
+  position: absolute;
+  background-size: 100% 100%;
+  filter: url(#portalus-lens) saturate(1.6);
+}
+.defs {
+  position: absolute;
+}
+.body {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition:
+    left var(--t-morph) var(--ease),
+    width var(--t-morph) var(--ease);
+}
+.edge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.edge path {
+  fill: none;
+  stroke: var(--island-edge-strong, rgb(255 255 255 / 0.13));
+  stroke-width: 2;
+  transition: d var(--t-morph) var(--ease);
+}
+[data-tone='light'] .edge path {
+  stroke: rgb(0 0 0 / 0.1);
+}
+.glass .edge path {
+  stroke: rgb(255 255 255 / 0.34);
+}
+.island.bump {
+  animation: bump var(--t-morph) var(--ease);
+}
+.stage {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.content-enter-active {
+  transition: opacity 220ms 90ms var(--ease), transform 260ms 60ms var(--ease);
+}
+.content-leave-active {
+  transition: opacity 100ms var(--ease);
+}
+.content-enter-from {
+  opacity: 0;
+  transform: scale(0.97);
+}
+.content-leave-to {
+  opacity: 0;
+}
+@keyframes bump {
+  30% {
+    transform: scale(1.012, 0.988);
+  }
+}
+[data-motion='reduced'] .island.bump {
+  animation: none;
+}
+</style>

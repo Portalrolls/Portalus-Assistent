@@ -1,0 +1,24 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "island",
+        "title": "Portalus",
+        "url": "index.html",
+        "width": 860,
+        "height": 760,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false,
+        "focus": false,
+        "maximizable": false,
+        "minimizable": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,AutofillServerCommunication,msShoppingTrigger,msEdgeShoppingUI --disable-background-networking --disable-component-update --disable-sync --disable-extensions --disable-default-apps --no-first-run --renderer-process-limit=2"
+      }
+    ]
+  }
+}

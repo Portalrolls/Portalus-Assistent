@@ -1,4 +1,4 @@
-name: Portalus Island builds
+name: Portalus builds
 
 on:
   push:
@@ -9,101 +9,171 @@ permissions:
   contents: read
 
 concurrency:
-  group: portalus-build-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: portalus-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  android-apk:
-    name: Android release APK
+  check:
+    name: Typecheck and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+
+  windows:
+    name: Windows installer
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portalus-windows
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Test shared mobile logic
-        run: pnpm test
-      - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install
-      - name: Assemble release APK
-        working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: portalus-android-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Android project
+        env:
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          pnpm tauri android init --ci
+          pnpm tauri icon src-tauri/icons/icon.png
+      - name: Build APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: pnpm tauri android build --apk --target aarch64 --target armv7
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # A repository secret gives stable signatures for updates; without it the build uses a throwaway key.
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            PASS="$KEYSTORE_PASS"
+          else
+            PASS=portalus-ci
+            keytool -genkeypair -keystore release.jks -storepass "$PASS" -keypass "$PASS" -alias portalus \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Portalus"
+          fi
+          BT="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' -o -name '*release*.apk' | head -n1)
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$PASS" --ks-key-alias portalus --out Portalus.apk aligned.apk
+          "$BT/apksigner" verify Portalus.apk
+          rm -f release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portalus-android
+          path: Portalus.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Upload Android build reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: portalus-android-reports
-          path: |
-            android/app/build/outputs/mapping/release/**
-            android/app/build/reports/**
-          if-no-files-found: ignore
-          retention-days: 7
 
-  windows-exe:
-    name: Windows NSIS EXE
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: pwsh
+  ios:
+    name: iOS app (unsigned)
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: apps/windows/pnpm-lock.yaml
-      - name: Install Windows dependencies
-        working-directory: apps/windows
-        run: pnpm install --frozen-lockfile
-      - name: Check source
-        working-directory: apps/windows
-        run: pnpm check
-      - name: Run tests
-        working-directory: apps/windows
-        run: pnpm test
-      - name: Build Windows installer
-        working-directory: apps/windows
-        run: pnpm build:win
-      - name: Upload EXE and build metadata
-        uses: actions/upload-artifact@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: portalus-windows-exe
-          path: |
-            apps/windows/dist/*.exe
-            apps/windows/dist/*.yml
-            apps/windows/dist/*.blockmap
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Xcode project
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          pnpm tauri ios init --ci
+          pnpm tauri icon src-tauri/icons/icon.png
+      - name: Build Rust library
+        run: |
+          pnpm build
+          cargo build --manifest-path src-tauri/Cargo.toml --release --lib --target aarch64-apple-ios --features tauri/custom-protocol
+          mkdir -p src-tauri/gen/apple/Externals/arm64/release src-tauri/gen/apple/Externals/arm64/Release
+          cp src-tauri/target/aarch64-apple-ios/release/libportalus_lib.a src-tauri/gen/apple/Externals/arm64/release/libapp.a
+          cp src-tauri/target/aarch64-apple-ios/release/libportalus_lib.a src-tauri/gen/apple/Externals/arm64/Release/libapp.a
+      - name: Build unsigned IPA
+        run: |
+          cd src-tauri/gen/apple
+          # The Rust library is already built above; the Xcode phase that calls the Tauri CLI is replaced with a no-op.
+          perl -0pi -e 's/shellScript = "[^\n]*?xcode-script[^\n]*?";/shellScript = "true";/g' *.xcodeproj/project.pbxproj
+          grep -c 'xcode-script' *.xcodeproj/project.pbxproj || true
+          SCHEME=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin)["project"]["schemes"]; print(next(x for x in s if x.endswith("_iOS")))')
+          xcodebuild -scheme "$SCHEME" -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/Portalus.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ARCHS=arm64
+          APP=$(find build/Portalus.xcarchive/Products/Applications -name '*.app' -maxdepth 1 | head -n1)
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry "$GITHUB_WORKSPACE/Portalus-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portalus-ios
+          path: Portalus-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
