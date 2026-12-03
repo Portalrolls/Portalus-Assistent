@@ -11,6 +11,8 @@ import { settings } from '../lib/settings'
 import { on, tryCall } from '../lib/bridge'
 import { pushActivity } from '../lib/activity'
 import { t } from '../lib/i18n'
+import { startGlass } from '../lib/glass'
+import { fullscreenNow } from '../lib/fx'
 
 const island = ref<InstanceType<typeof Island>>()
 const pickerEl = ref<HTMLElement>()
@@ -47,6 +49,7 @@ function follow(ms = 700) {
 let ro: ResizeObserver | null = null
 const unlisten: (() => void)[] = []
 onMounted(async () => {
+  startGlass()
   await nextTick()
   ro = new ResizeObserver(() => follow(200))
   if (island.value?.el) ro.observe(island.value.el)
@@ -61,7 +64,7 @@ onMounted(async () => {
       else visible.value = !visible.value
     }),
     await on<Tab>('island-open', (tab) => open('panel', tab)),
-    await on<boolean>('fullscreen', (full) => (fullscreen.value = full)),
+    await on<boolean>('fullscreen', (full) => (fullscreen.value = fullscreenNow.value = full)),
     await on<{ state: string; name: string; path?: string }>('download', (d) => {
       pushActivity({
         id: 'dl-' + d.name,
@@ -105,6 +108,26 @@ watch([fullscreen, () => settings.hideFullscreen], ([full, hide]) => {
   else if (!full) visible.value = true
 })
 
+// When the island sits idle, ask WebView2 to drop caches and lower its priority; restore on use.
+let lowTimer = 0
+let low = false
+watch(
+  [mode, hovering, visible],
+  ([m, h]) => {
+    clearTimeout(lowTimer)
+    if (m === 'compact' && !h) {
+      lowTimer = window.setTimeout(() => {
+        low = true
+        tryCall('webview_memory', { low: true })
+      }, 60_000)
+    } else if (low) {
+      low = false
+      tryCall('webview_memory', { low: false })
+    }
+  },
+  { immediate: true },
+)
+
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && !typing.value) {
     if (picker.set) picker.set = null
@@ -117,7 +140,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div class="desktop">
-    <Island ref="island" />
+    <Island ref="island" :attached="settings.attach" />
     <Transition name="picker">
       <div v-if="picker.set" ref="pickerEl" class="picker" @mouseenter="hovering = true">
         <div class="p-head">
@@ -140,8 +163,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 8px;
-  gap: 12px;
+  padding-top: 60px;
   pointer-events: none;
 }
 .desktop > * {

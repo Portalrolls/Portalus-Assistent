@@ -3,7 +3,8 @@ import { call, tryCall, native, isWindows, platform, openUrl, http, httpBytes } 
 import { settings } from '../settings'
 import { addTimer, addAlarm } from '../timers'
 import { control, track } from '../media'
-import type { ToolDef } from './llm'
+import { keyFor, type ToolDef } from './llm'
+import { provider } from '../settings'
 import { createSet, render, picker, type ImageSet } from './images'
 import { gaze, react } from '../mascot'
 import { memory, remember } from './memory'
@@ -169,6 +170,7 @@ const tools: Tool[] = [
     },
     when: desktop,
     run: async (_a, ctx) => {
+      if (!(await canSee())) return 'error: the current model cannot see images. Tell the user that screen vision needs a free Pollinations key (enter.pollinations.ai) or another provider with vision, set in Models.'
       const s = await call<{ preview: string; width: number; height: number }>('screenshot', { save: false, hide: true })
       const img = new Image()
       await new Promise((r) => {
@@ -337,6 +339,12 @@ const tools: Tool[] = [
     },
   },
 ]
+
+async function canSee() {
+  const p = provider()
+  if (p.id === 'pollinations') return !!(await keyFor('pollinations'))
+  return !!p.visionModel || p.id === 'custom'
+}
 
 export function toolDefs(): ToolDef[] {
   return tools.filter((t) => !t.when || t.when()).map((t) => ({ type: 'function', function: t.def }))

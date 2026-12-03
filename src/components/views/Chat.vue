@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // Conversation with Portalus: plan, tool steps, streamed text, images, composer with "+" menu.
-import { ref, computed, nextTick, watch, onMounted } from 'vue'
+import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
 import { Plus, ArrowUp, Square, Mic, Paperclip, Monitor, Bell, AudioLines, X, Trash2, Maximize2, Minimize2, Check, Copy, ChevronDown } from '@lucide/vue'
 import IconButton from '../ui/IconButton.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
 import Mascot from '../island/Mascot.vue'
 import ImageGrid from './ImageGrid.vue'
-import { conversation, busy, ask, stop, clearConversation, voiceReplies, type Item } from '../../lib/ai/agent'
+import { conversation, busy, ask, introduce, stop, clearConversation, voiceReplies, type Item } from '../../lib/ai/agent'
 import { md } from '../../lib/markdown'
 import { t } from '../../lib/i18n'
-import { provider } from '../../lib/settings'
+import { provider, settings } from '../../lib/settings'
 import { activities } from '../../lib/activity'
 import { listenOnce, listening, startCall, callActive } from '../../lib/voice'
 import { call, isWindows, openUrl } from '../../lib/bridge'
@@ -28,6 +28,7 @@ const atBottom = ref(true)
 
 const items = computed(() => (props.compact ? conversation.slice(-12) : conversation))
 const p = computed(() => provider())
+const needName = computed(() => !settings.userName && !conversation.length)
 
 function scrollDown(force = false) {
   nextTick(() => {
@@ -36,10 +37,16 @@ function scrollDown(force = false) {
   })
 }
 watch(() => conversation.map((i) => i.text.length + (i.steps?.length || 0) + (i.images?.length || 0) + (i.plan?.length || 0)).join(), () => scrollDown())
+const plusWrap = ref<HTMLElement>()
+function outside(e: PointerEvent) {
+  if (menu.value && plusWrap.value && !plusWrap.value.contains(e.target as Node)) menu.value = false
+}
 onMounted(() => {
   scrollDown(true)
   input.value?.focus()
+  document.addEventListener('pointerdown', outside)
 })
+onUnmounted(() => document.removeEventListener('pointerdown', outside))
 
 function onScroll() {
   const el = list.value!
@@ -54,7 +61,8 @@ async function send() {
   attachments.value = []
   autosize()
   scrollDown(true)
-  await ask(value, { attachments: att, voice: false })
+  if (needName.value && !att) await introduce(value)
+  else await ask(value, { attachments: att, voice: false })
 }
 
 function autosize() {
@@ -193,9 +201,16 @@ defineExpose({ focus: () => input.value?.focus() })
 
     <div ref="list" class="list" @scroll="onScroll" @click="onLink">
       <div v-if="!conversation.length" class="empty">
-        <Mascot :size="44" />
-        <p>{{ t('chatHello') }}</p>
-        <div class="chips">
+        <Mascot :size="48" />
+        <template v-if="!settings.userName">
+          <p class="hello">{{ t('meetTitle') }}</p>
+          <p>{{ t('meetAsk') }}</p>
+        </template>
+        <template v-else>
+          <p class="hello">{{ t('helloName', { name: settings.userName }) }}</p>
+          <p>{{ t('chatHello') }}</p>
+        </template>
+        <div v-if="settings.userName" class="chips">
           <button v-for="s in [t('ex1'), t('ex2'), t('ex3'), t('ex4')]" :key="s" class="chip" @click="text = s; send()">{{ s }}</button>
         </div>
       </div>
@@ -251,10 +266,10 @@ defineExpose({ focus: () => input.value?.focus() })
     </div>
 
     <form class="composer" @submit.prevent="send">
-      <div class="plus-wrap">
+      <div ref="plusWrap" class="plus-wrap">
         <IconButton :icon="Plus" :label="t('add')" :size="32" :active="menu" tip="top" @click="menu = !menu" />
         <Transition name="pop">
-          <div v-if="menu" class="menu" @mouseleave="menu = false">
+          <div v-if="menu" class="menu">
             <button @click="pickFile"><Paperclip :size="15" />{{ t('attachFile') }}</button>
             <button v-if="isWindows()" @click="attachScreen"><Monitor :size="15" />{{ t('attachScreen') }}</button>
             <button @click="attachNotifications"><Bell :size="15" />{{ t('attachNotifications') }}</button>
@@ -266,7 +281,7 @@ defineExpose({ focus: () => input.value?.focus() })
         ref="input"
         v-model="text"
         rows="1"
-        :placeholder="listening ? t('listening') : t('askPlaceholder')"
+        :placeholder="listening ? t('listening') : needName ? t('namePlaceholder') : t('askPlaceholder')"
         @input="autosize"
         @keydown="onKey"
         @focus="focusIn"
@@ -320,6 +335,7 @@ defineExpose({ focus: () => input.value?.focus() })
 }
 .empty {
   margin: auto 0;
+  padding: 0 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -330,6 +346,13 @@ defineExpose({ focus: () => input.value?.focus() })
 }
 .empty p {
   margin: 0;
+  max-width: 360px;
+  text-wrap: balance;
+}
+.empty .hello {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
 }
 .chips {
   display: flex;

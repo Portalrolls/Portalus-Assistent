@@ -7,6 +7,8 @@ import { startMedia } from './lib/media'
 import { startClock } from './lib/timers'
 import { refreshWeather } from './lib/weather'
 import { startDevices, setDevicesPaused } from './lib/devices'
+import { startSystemEvents } from './lib/events'
+import { startFx } from './lib/fx'
 import { startDesktopLink, startMobileLink } from './lib/phone'
 import { applyShortcut } from './lib/shortcut'
 import { startWake, stopWake, speak } from './lib/voice'
@@ -17,7 +19,32 @@ import { ask } from './lib/ai/agent'
 import { t } from './lib/i18n'
 import { watch } from 'vue'
 
+// No browser behaviour inside the app: context menu, zoom, drag-and-drop navigation, F5.
+function noBrowser() {
+  window.addEventListener('contextmenu', (e) => {
+    const el = e.target as HTMLElement
+    if (!el.closest('input, textarea, [contenteditable]')) e.preventDefault()
+  })
+  window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false })
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase()
+    if (e.key === 'F5' || e.key === 'F3' || e.key === 'F7' || ((e.ctrlKey || e.metaKey) && ['r', 'p', 'f', 'g', 'j', 'u', 's', 'o', '+', '-', '=', '0'].includes(k))) {
+      if (!(e.target as HTMLElement).closest?.('input, textarea') || ['r', 'p', 'j', 'u', 's', 'o'].includes(k)) e.preventDefault()
+    }
+  })
+  window.addEventListener('dragover', (e) => e.preventDefault())
+  window.addEventListener('drop', (e) => e.preventDefault())
+}
+
 async function boot() {
+  noBrowser()
+  // The desktop weather window only needs its canvas.
+  if (new URLSearchParams(location.search).has('fx')) {
+    await detectPlatform()
+    const Fx = (await import('./components/FxLayer.vue')).default
+    createApp(Fx).mount('#app')
+    return
+  }
   applyTheme()
   await detectPlatform()
   document.documentElement.dataset.platform = platform()
@@ -30,6 +57,8 @@ async function boot() {
   setInterval(() => refreshWeather(), 30 * 60_000)
 
   if (isWindows()) {
+    startFx()
+    startSystemEvents()
     startDesktopLink()
     applyShortcut()
     await syncAutostart()

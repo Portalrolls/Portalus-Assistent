@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Portalus app permissions",
-  "windows": ["island", "main"],
+  "windows": ["island", "main", "fx"],
   "permissions": [
     "core:default",
     "core:window:allow-show",

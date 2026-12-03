@@ -1,5 +1,6 @@
 // The island's live activity queue: downloads, timers, screenshots, messages, calls, agent steps.
 import { reactive, computed } from 'vue'
+import { settings, type ActivityKey } from './settings'
 
 export type ActivityKind =
   | 'download'
@@ -33,11 +34,15 @@ export interface Activity {
   createdAt: number
 }
 
+const GATES: Partial<Record<ActivityKind, ActivityKey>> = { download: 'downloads', screenshot: 'screenshots', message: 'phone', phone: 'phone', file: 'phone', call: 'calls', timer: 'timers' }
+
 export const activities = reactive<Activity[]>([])
 const timers = new Map<string, number>()
 
 export function pushActivity(a: Omit<Activity, 'createdAt' | 'id'> & { id?: string }): string {
   const id = a.id || Math.random().toString(36).slice(2)
+  const gate = GATES[a.kind]
+  if (gate && settings.activities[gate] === false && a.state !== 'ringing') return id
   const existing = activities.findIndex((x) => x.id === id)
   const full: Activity = { ...a, id, createdAt: existing >= 0 ? activities[existing].createdAt : Date.now() }
   if (existing >= 0) activities.splice(existing, 1, full)

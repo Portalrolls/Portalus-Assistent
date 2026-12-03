@@ -53,9 +53,20 @@ export async function chat(opts: {
   provider?: ProviderConfig
   temperature?: number
 }): Promise<ChatResult> {
-  const p = opts.provider || provider()
+  let p = opts.provider || provider()
   if (!p.baseUrl) throw new Error('provider-url')
   const key = await keyFor(p.id)
+  let messages = opts.messages
+  let tools = opts.tools
+  if (p.id === 'pollinations') {
+    if (key) {
+      // A free key from enter.pollinations.ai unlocks the full API with vision and long context.
+      p = { ...p, baseUrl: 'https://gen.pollinations.ai/v1', model: p.model === 'openai-fast' ? 'openai' : p.model, visionModel: 'openai' }
+    } else {
+      // Anonymous requests are capped at about 16k characters of messages and tools together.
+      ;({ messages, tools } = fitBudget(messages, tools, 15000))
+    }
+  }
   if (p.needsKey && !key && p.id !== 'custom') throw new Error('provider-key')
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' }
   if (key) headers.Authorization = `Bearer ${key}`
@@ -65,12 +76,12 @@ export async function chat(opts: {
   }
   const body: Record<string, unknown> = {
     model: opts.vision && p.visionModel ? p.visionModel : p.model,
-    messages: opts.messages,
+    messages,
     stream: true,
     temperature: opts.temperature ?? 0.6,
   }
-  if (opts.tools?.length) {
-    body.tools = opts.tools
+  if (tools?.length) {
+    body.tools = tools
     body.tool_choice = 'auto'
   }
   if (p.id === 'pollinations') body.private = true
@@ -145,4 +156,39 @@ export async function chat(opts: {
     result.content = result.content.slice(think[0].length)
   }
   return result
+}
+
+const size = (x: unknown) => JSON.stringify(x).length
+
+function clip(text: string, max: number) {
+  return text.length > max ? text.slice(0, max) + ' …' : text
+}
+
+/** Shrinks a request to a character budget: short tool outputs, short tool docs, oldest turns dropped first. */
+export function fitBudget(messages: Msg[], tools: ToolDef[] | undefined, limit: number): { messages: Msg[]; tools?: ToolDef[] } {
+  let t = tools?.map((d) => ({
+    ...d,
+    function: { ...d.function, description: d.function.description.split(/(?<=\.)\s/)[0].slice(0, 120) },
+  }))
+  let m = messages.map((x) => {
+    if (x.role === 'tool' && typeof x.content === 'string') return { ...x, content: clip(x.content, 2500) }
+    if (Array.isArray(x.content)) {
+      const text = x.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n')
+      return { ...x, content: text }
+    }
+    return x
+  })
+  const system = m[0]?.role === 'system' ? m[0] : null
+  let rest = system ? m.slice(1) : m
+  const total = () => size(rest) + (system ? size(system) : 0) + (t ? size(t) : 0)
+  while (total() > limit && rest.length > 1) {
+    rest = rest.slice(1)
+    // never start with orphan tool results
+    while (rest.length > 1 && (rest[0].role === 'tool' || (rest[0].role === 'assistant' && rest[0].tool_calls))) rest = rest.slice(1)
+  }
+  if (total() > limit && t) t = t.slice(0, Math.max(4, Math.floor(t.length / 2)))
+  if (total() > limit && system && typeof system.content === 'string') system.content = clip(system.content, 4000)
+  if (total() > limit) rest = rest.map((x) => (typeof x.content === 'string' ? { ...x, content: clip(x.content, 1500) } : x))
+  m = system ? [system, ...rest] : rest
+  return { messages: m, tools: t }
 }

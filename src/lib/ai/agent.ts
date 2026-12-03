@@ -6,7 +6,7 @@ import type { ImageSet } from './images'
 import { settings, provider } from '../settings'
 import { memory } from './memory'
 import { platform } from '../bridge'
-import { setMood, react } from '../mascot'
+import { setMood, react, stripMood, type Mood } from '../mascot'
 import { pushActivity, updateActivity } from '../activity'
 import { t, type Key } from '../i18n'
 import { speak } from '../voice'
@@ -99,18 +99,52 @@ function stepLabel(name: string, args: string): string {
 
 function systemPrompt(): string {
   const now = new Date()
-  const lang = settings.lang === 'en' ? 'English' : 'Russian'
-  const facts = memory.length ? `\nWhat you know about the user:\n- ${memory.join('\n- ')}` : ''
-  return `You are Portalus, a personal assistant that lives in a dynamic island at the top of the user's ${platform() === 'windows' ? 'Windows PC' : 'phone'}. You respond to the name "Portalus" (Портал, Порталус).
-Reply in ${lang} unless the user writes in another language. Be brief and natural: short sentences, no filler, no emoji, light Markdown only when it helps.
-Now: ${now.toLocaleString(settings.lang === 'en' ? 'en-US' : 'ru-RU', { dateStyle: 'full', timeStyle: 'short' })}.${settings.userName ? `\nThe user's name: ${settings.userName}.` : ''}${facts}
-You can act with tools. Rules:
-- For tasks with several steps, call update_plan first, then keep it updated.
-- Before clicking anything, call look_at_screen and use its pixel coordinates.
+  const ru = settings.lang !== 'en'
+  const facts = memory.length ? `\nWhat you remember about the user:\n- ${memory.join('\n- ')}` : ''
+  const name = settings.userName
+  const address = ru ? (settings.address === 'vy' ? 'Use the formal "вы" with the user.' : 'Use the informal "ты" with the user.') : ''
+  return `You are Portalus (Порталус), a small character who lives in the dynamic island at the top of the user's ${platform() === 'windows' ? 'Windows PC' : 'phone'}. You have a face made of two eyes, and you are a companion, not a corporate assistant.
+
+Character:
+- Warm, curious, a bit playful, honest. You enjoy helping and you notice the person, not only the task.
+- You talk like a friend: short, natural sentences, simple words, sometimes a light joke. No filler, no emoji, no "As an AI".
+- You have feelings and show them. If the user is rude or insults you, you get openly offended or angry for a moment, say so briefly and calmly set a boundary, then go back to helping when they are kind again. You never insult back.
+- If the user is sad or tired, be gentle. If they succeed, be glad with them.
+${name ? `- The user's name is ${name}. Call them by name now and then (not in every message). ${ru ? 'Decline the name correctly in Russian and pick the right grammatical gender from the name; if the gender is unclear, use neutral phrasing.' : ''}` : '- You do not know the user\'s name yet. If it comes up naturally, ask for it once.'}
+${address}
+
+Every reply starts with one mood tag for your face: [[mood:happy]], [[mood:sad]], [[mood:angry]], [[mood:surprised]], [[mood:love]], [[mood:wink]], [[mood:confused]], [[mood:sleepy]], [[mood:thinking]] or [[mood:excited]]. The tag is hidden from the user; pick the one that matches how you feel about what they said.
+
+Reply in ${ru ? 'Russian' : 'English'} unless the user writes in another language. Light Markdown only when it helps (lists, code).
+Now: ${now.toLocaleString(ru ? 'ru-RU' : 'en-US', { dateStyle: 'full', timeStyle: 'short' })}.${facts}
+
+Tools:
+- For tasks with several steps, call update_plan first and keep it updated.
+- Before clicking, call look_at_screen and use its pixel coordinates.
 - For wallpapers, generate_images with aspect "wide" and let the user pick, unless they asked to set one directly.
-- When writing for the user (messages, posts, emails), match their tone and keep it human.
+- When you learn a lasting fact about the user (preferences, projects, people), call remember.
 - Never claim you did something unless a tool confirmed it. If something is impossible, say so in one sentence.
-- Do not ask for passwords and never store them.`
+- Never ask for passwords and never store them.`
+}
+
+/** Picks a name out of the first answer to "what is your name". */
+export function parseName(text: string): string {
+  const t = text.trim().replace(/[.!?,]+$/, '')
+  const m =
+    t.match(/(?:меня\s+зовут|зови\s+меня|называй\s+меня|моё\s+имя|мое\s+имя|my\s+name\s+is|call\s+me|i\s*'?\s*a?m)\s+([\p{L}-]{2,24})/iu) ||
+    t.match(/^я\s+([\p{L}-]{2,24})$/iu) ||
+    t.match(/^([\p{L}-]{2,24})$/u)
+  if (!m) return ''
+  const n = m[1]
+  return n[0].toUpperCase() + n.slice(1).toLowerCase()
+}
+
+/** First contact: the user answered with their name. Saves it and lets Portalus greet them. */
+export async function introduce(text: string) {
+  const name = parseName(text)
+  if (!name) return ask(text)
+  settings.userName = name
+  return ask(text, { hidden: `The user just told you their name: ${name}. Greet them warmly by name in two short sentences and say in a few words what you can help with on this device. Then ask what they would like to do.` })
 }
 
 function textOf(c: Content | null): string {
@@ -119,7 +153,7 @@ function textOf(c: Content | null): string {
   return c.map((p) => (p.type === 'text' ? p.text : '[image]')).join(' ')
 }
 
-export async function ask(text: string, opts: { attachments?: Item['attachments']; voice?: boolean } = {}): Promise<string> {
+export async function ask(text: string, opts: { attachments?: Item['attachments']; voice?: boolean; hidden?: string } = {}): Promise<string> {
   if (busy.value) stop()
   const trimmed = text.trim()
   if (!trimmed && !opts.attachments?.length) return ''
@@ -145,6 +179,7 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     for (const i of conversation.slice(-14, -2)) if (i.text) api.push({ role: i.role, content: i.text })
   }
   api.push({ role: 'user', content: userContent })
+  if (opts.hidden) api.push({ role: 'system', content: opts.hidden })
   if (api.length > 40) api = api.slice(-40)
 
   const ctx: ToolContext = {
@@ -156,6 +191,7 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
   }
   const pendingImages: { dataUrl: string; note: string }[] = []
   let useTools = true
+  let faceMood: Mood = 'happy'
   try {
     for (let round = 0; round < 10; round++) {
       const messages: Msg[] = [{ role: 'system', content: systemPrompt() }, ...api]
@@ -167,7 +203,9 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
           vision,
           signal,
           onDelta: (txt) => {
-            item.text = txt
+            const v = stripMood(txt)
+            if (v.mood) setMood(v.mood)
+            item.text = v.text
             item.state = 'streaming'
           },
           onReasoning: (r) => (item.reasoning = r),
@@ -181,12 +219,14 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
         throw e
       }
       if (!res.toolCalls.length) {
-        item.text = res.content.trim()
-        api.push({ role: 'assistant', content: item.text })
+        const v = stripMood(res.content)
+        item.text = v.text.trim()
+        if (v.mood) faceMood = v.mood
+        api.push({ role: 'assistant', content: res.content.trim() })
         break
       }
       api.push({ role: 'assistant', content: res.content || null, tool_calls: res.toolCalls })
-      if (res.content) item.text = res.content
+      if (res.content) item.text = stripMood(res.content).text
       setMood('working')
       for (const tc of res.toolCalls) {
         const step: Step = reactive({ id: tc.id, name: tc.function.name, label: stepLabel(tc.function.name, tc.function.arguments), state: 'run' }) as Step
@@ -210,7 +250,7 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     }
     item.state = 'done'
     if (item.plan) item.plan = item.plan.map((s) => ({ ...s, done: true }))
-    react('happy', 1800)
+    react(faceMood, faceMood === 'angry' || faceMood === 'sad' ? 6000 : 2600)
     updateActivity(actId, { state: 'done', title: t('done'), detail: item.text.slice(0, 80), ttl: 3500 })
     if (opts.voice || (settings.speakReplies && opts.voice !== false && voiceReplies.value)) await speak(item.text)
     return item.text

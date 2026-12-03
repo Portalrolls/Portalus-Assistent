@@ -1,46 +1,39 @@
-// Screen recording through the WebView's display capture (permission auto-granted in Rust).
+// Screen recording: Windows Graphics Capture + Media Foundation in Rust, straight to an MP4 in
+// Videos/Portalus. No browser picker, no frames through the WebView.
 import { reactive } from 'vue'
 import { call } from './bridge'
 import { pushActivity, dismissActivity } from './activity'
 import { t } from './i18n'
 
 export const recording = reactive({ active: false, seconds: 0 })
-let recorder: MediaRecorder | null = null
-let chunks: Blob[] = []
 let tick = 0
 
 export async function startRecording() {
   if (recording.active) return
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true })
-  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || ''
-  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 })
-  chunks = []
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-  recorder.onstop = async () => {
-    stream.getTracks().forEach((tr) => tr.stop())
-    clearInterval(tick)
-    recording.active = false
-    dismissActivity('record')
-    const bytes = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer())
-    chunks = []
-    try {
-      const path = await call<string>('save_recording', bytes as any)
-      pushActivity({ kind: 'file', state: 'done', title: t('recordingSaved'), detail: path.split(/[\\/]/).pop(), data: { path } })
-    } catch (e) {
-      pushActivity({ kind: 'file', state: 'fail', title: t('recordingFailed'), detail: String(e) })
-    }
+  try {
+    await call<string>('record_start')
+  } catch (e) {
+    pushActivity({ kind: 'file', state: 'fail', title: t('recordingFailed'), detail: String(e) })
+    return
   }
-  stream.getVideoTracks()[0].onended = () => stopRecording()
-  recorder.start(1000)
   recording.active = true
   recording.seconds = 0
   tick = window.setInterval(() => recording.seconds++, 1000)
   pushActivity({ id: 'record', kind: 'record', state: 'live', title: t('recording'), sticky: true })
 }
 
-export function stopRecording() {
-  if (recorder && recorder.state !== 'inactive') recorder.stop()
-  recorder = null
+export async function stopRecording() {
+  if (!recording.active) return
+  clearInterval(tick)
+  recording.active = false
+  dismissActivity('record')
+  pushActivity({ id: 'rec-save', kind: 'file', state: 'progress', title: t('recordingSaving') })
+  try {
+    const path = await call<string>('record_stop')
+    pushActivity({ id: 'rec-save', kind: 'file', state: 'done', title: t('recordingSaved'), detail: path.split(/[\\/]/).pop(), data: { path } })
+  } catch (e) {
+    pushActivity({ id: 'rec-save', kind: 'file', state: 'fail', title: t('recordingFailed'), detail: String(e) })
+  }
 }
 
 export async function takeScreenshot() {

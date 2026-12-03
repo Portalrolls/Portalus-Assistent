@@ -1,11 +1,17 @@
 //! Windows-only services.
 
 pub mod apps;
+pub mod backdrop;
+mod events;
+pub mod fx;
 pub mod input;
 pub mod island;
 pub mod media;
 pub mod screen;
+pub mod record;
+pub mod stt;
 pub mod sys;
+pub mod webview;
 mod downloads;
 
 use tauri::{
@@ -18,6 +24,9 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     app.manage(island::Island::default());
     app.manage(sys::Monitor::default());
+    app.manage(backdrop::Backdrop::default());
+    app.manage(record::Recording::default());
+    app.manage(stt::Stt::default());
     island::place(&handle);
     island::start_threads(&handle);
     downloads::watch(&handle);

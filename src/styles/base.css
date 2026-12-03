@@ -228,3 +228,19 @@ select {
     transform: rotate(360deg);
   }
 }
+
+/* It is an app, not a page: no image dragging, no text selection outside text, no focus rings on click. */
+img,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+a {
+  -webkit-user-drag: none;
+}
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}

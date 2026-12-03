@@ -1,5 +1,5 @@
-//! Screenshots (saved to Pictures\Screenshots, plus a small JPEG for the AI), screen recordings
-//! recorded in the webview and saved here, and wallpaper changes.
+//! Screenshots (saved to Pictures\Screenshots, plus a small JPEG for the AI), wallpapers and
+//! saved images.
 
 use base64::Engine;
 use serde::Serialize;
@@ -26,6 +26,10 @@ fn civil(z: i64) -> (i64, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
+}
+
+pub fn new_file(base: Option<PathBuf>, sub: &str, prefix: &str, ext: &str) -> String {
+    folder(base, sub).join(format!("{prefix} {}.{ext}", stamp())).to_string_lossy().into_owned()
 }
 
 fn folder(base: Option<PathBuf>, sub: &str) -> PathBuf {
@@ -87,15 +91,6 @@ pub async fn screenshot(app: AppHandle, save: Option<bool>, hide: Option<bool>) 
         }
     }
     result
-}
-
-/// The recording arrives as the raw IPC body (WebM from MediaRecorder).
-#[tauri::command]
-pub fn save_recording(request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("expected raw body".into()) };
-    let file = folder(dirs::video_dir(), "Portalus").join(format!("Запись {}.webm", stamp()));
-    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
-    Ok(file.to_string_lossy().into_owned())
 }
 
 #[tauri::command]

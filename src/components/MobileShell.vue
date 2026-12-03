@@ -122,7 +122,7 @@ function preview() {
   padding: 10px 0 12px;
   min-height: 64px;
 }
-.top :deep(.island.panel) {
+.top :deep(.island.m-panel) {
   display: none;
 }
 .page {

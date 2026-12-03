@@ -67,7 +67,6 @@ pub fn run() {
                 PermissionKind::Microphone
                 | PermissionKind::Camera
                 | PermissionKind::ClipboardRead
-                | PermissionKind::DisplayCapture
                 | PermissionKind::Notifications => PermissionResponse::Allow,
                 _ => PermissionResponse::Default,
             }
@@ -122,7 +121,23 @@ pub fn run() {
             #[cfg(windows)]
             win::screen::screenshot,
             #[cfg(windows)]
-            win::screen::save_recording,
+            win::record::record_start,
+            #[cfg(windows)]
+            win::record::record_stop,
+            #[cfg(windows)]
+            win::backdrop::backdrop_set,
+            #[cfg(windows)]
+            win::fx::fx_show,
+            #[cfg(windows)]
+            win::fx::fx_scene,
+            #[cfg(windows)]
+            win::stt::stt_status,
+            #[cfg(windows)]
+            win::stt::stt_install,
+            #[cfg(windows)]
+            win::stt::stt_transcribe,
+            #[cfg(windows)]
+            win::webview::webview_memory,
             #[cfg(windows)]
             win::screen::set_wallpaper,
             #[cfg(windows)]

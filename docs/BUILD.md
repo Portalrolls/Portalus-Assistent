@@ -11,6 +11,8 @@ pnpm tauri build
 
 Установщик: `src-tauri/target/release/bundle/nsis/`.
 
+Стекло острова и запись экрана используют Windows Graphics Capture (Windows 10 1903+). Погода на рабочем столе живёт в отдельном прозрачном окне `fx`, которое создаётся только при включении эффекта. Офлайн-распознавание речи (Vosk) скачивает библиотеку и модель в `%APPDATA%\\Portalus\\vosk` при первом включении.
+
 ## Android
 
 Нужны JDK 17, Android SDK 35 и NDK 27. Переменная `NDK_HOME` должна указывать на NDK.

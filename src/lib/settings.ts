@@ -5,6 +5,9 @@ export type Material = 'matte' | 'glass' | 'neu'
 export type Motion = 'full' | 'reduced'
 export type Size = 's' | 'm' | 'l'
 export type Lang = 'ru' | 'en'
+export type Slot = 'none' | 'clock' | 'date' | 'weather' | 'cpu'
+export type FxMode = 'off' | 'snow' | 'rain' | 'hail' | 'weather'
+export type ActivityKey = 'caps' | 'numlock' | 'layout' | 'clipboard' | 'power' | 'battery' | 'headphones' | 'privacy' | 'downloads' | 'screenshots' | 'phone' | 'calls' | 'timers' | 'music' | 'volume'
 
 export interface ProviderConfig {
   id: string
@@ -18,7 +21,7 @@ export interface ProviderConfig {
 }
 
 export const PROVIDERS: ProviderConfig[] = [
-  { id: 'pollinations', name: 'Pollinations', baseUrl: 'https://text.pollinations.ai/openai', model: 'openai', visionModel: 'openai', needsKey: false, keyUrl: 'https://auth.pollinations.ai' },
+  { id: 'pollinations', name: 'Pollinations', baseUrl: 'https://text.pollinations.ai/openai', model: 'openai-fast', needsKey: false, keyUrl: 'https://enter.pollinations.ai' },
   { id: 'glm', name: 'GLM (Zhipu)', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.5-flash', visionModel: 'glm-4v-flash', needsKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', sttModel: 'glm-asr' },
   { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', visionModel: 'meta-llama/llama-4-scout-17b-16e-instruct', needsKey: true, keyUrl: 'https://console.groq.com/keys', sttModel: 'whisper-large-v3-turbo' },
   { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'z-ai/glm-4.5-air:free', visionModel: 'google/gemma-3-27b-it:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys' },
@@ -43,7 +46,6 @@ const defaults = {
   greeting: true,
   hideFullscreen: true,
   mascot: true,
-  showLoad: false,
   autoCollapse: true,
   shortcut: ['F8', 'G'],
   provider: 'pollinations',
@@ -61,6 +63,44 @@ const defaults = {
   city: '',
   overlay: false,
   userName: '',
+  address: 'ty' as 'ty' | 'vy',
+  // island shape and behaviour
+  attach: true,
+  width: 1,
+  outline: true,
+  leftSlot: 'none' as Slot,
+  rightSlot: 'weather' as Slot,
+  centerSlot: 'clock' as Slot,
+  seconds: false,
+  hour24: true,
+  fahrenheit: false,
+  hoverExpand: false,
+  collapseDelay: 2,
+  speed: 1,
+  eyesFollow: true,
+  // which events the island shows
+  activities: {
+    caps: true,
+    numlock: false,
+    layout: true,
+    clipboard: true,
+    power: true,
+    battery: true,
+    headphones: true,
+    privacy: true,
+    downloads: true,
+    screenshots: true,
+    phone: true,
+    calls: true,
+    timers: true,
+    music: true,
+    volume: false,
+  } as Record<ActivityKey, boolean>,
+  // desktop weather
+  fx: 'off' as FxMode,
+  fxAmount: 0.5,
+  fxPile: true,
+  fxWind: 0.2,
 }
 
 export type Settings = typeof defaults
@@ -70,11 +110,14 @@ const KEY = 'portalus.settings.v1'
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return { ...defaults, ...JSON.parse(raw) }
+    if (raw) {
+      const v = JSON.parse(raw)
+      return { ...defaults, ...v, activities: { ...defaults.activities, ...(v.activities || {}) } }
+    }
   } catch {
     /* corrupted storage falls back to defaults */
   }
-  return { ...defaults }
+  return { ...defaults, activities: { ...defaults.activities } }
 }
 
 export const settings = reactive<Settings>(load())
@@ -125,6 +168,8 @@ export function applyTheme() {
   root.style.setProperty('--on-accent', luminance(accent) > 0.4 ? '#0b0b0c' : '#ffffff')
   root.style.setProperty('--page', s.theme === 'color' ? `color-mix(in srgb, ${surface} 70%, #000)` : light ? '#e9e9ec' : '#121214')
   root.lang = s.lang
+  root.dataset.attach = String(s.attach)
+  root.style.setProperty('--speed', String(s.speed))
 }
 
-watch(() => [settings.theme, settings.material, settings.accent, settings.surface, settings.motion, settings.size, settings.lang], applyTheme)
+watch(() => [settings.theme, settings.material, settings.accent, settings.surface, settings.motion, settings.size, settings.lang, settings.attach, settings.speed], applyTheme)

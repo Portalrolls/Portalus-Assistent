@@ -6,17 +6,16 @@ import Mascot from './Mascot.vue'
 import Equalizer from '../ui/Equalizer.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
 import Ring from '../ui/Ring.vue'
+import SlotView from './SlotView.vue'
 import { current, dismissActivity } from '../../lib/activity'
 import { track, accent } from '../../lib/media'
-import { weather, weatherIcon } from '../../lib/weather'
 import { clock, cancelTimer, togglePause, stopRinging, addTimer } from '../../lib/timers'
 import { settings } from '../../lib/settings'
-import { sys } from '../../lib/system'
-import { replyingTo, typing, open, hovering } from '../../lib/ui'
+import { replyingTo, typing, open } from '../../lib/ui'
 import { replyToPhone, callAction, dismissOnPhone } from '../../lib/phone'
 import { callActive, endCall, heard, listening, speaking } from '../../lib/voice'
 import { level } from '../../lib/mascot'
-import { t, formatDuration, locale } from '../../lib/i18n'
+import { t, formatDuration } from '../../lib/i18n'
 import { call, isWindows } from '../../lib/bridge'
 import { recording, stopRecording } from '../../lib/record'
 import { devices } from '../../lib/devices'
@@ -28,7 +27,6 @@ onMounted(() => (tick = window.setInterval(() => (now.value = Date.now()), 1000)
 onUnmounted(() => clearInterval(tick))
 
 const a = computed(() => current.value)
-const time = computed(() => new Date(now.value).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))
 const timer = computed(() => {
   if (a.value?.kind !== 'timer') return null
   return clock.timers.find((x) => x.id === a.value!.data?.timerId) || null
@@ -61,8 +59,7 @@ async function openPath() {
   if (p && isWindows()) await call('open_path', { path: p, reveal: true }).catch(() => {})
 }
 
-const load = computed(() => (sys.now ? Math.round(sys.now.cpu) : 0))
-void hovering
+const playing = computed(() => settings.activities.music && track.available && !!track.title)
 </script>
 
 <template>
@@ -151,6 +148,13 @@ void hovering
       <button class="mini bad" :aria-label="t('stopRecording')" @click="stopRecording"><Square :size="12" fill="currentColor" /></button>
     </template>
 
+    <!-- short system events: caps, layout, copied, power -->
+    <template v-else-if="a && a.data?.icon">
+      <button class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="22" /></button>
+      <span class="grow label ellipsis">{{ a.title }}<span v-if="a.detail" class="muted"> · {{ a.detail }}</span></span>
+      <span :key="a.createdAt" class="sys-ic" :class="a.state"><component :is="a.data.icon" :size="15" :stroke-width="2.2" /></span>
+    </template>
+
     <!-- everything else: downloads, files, screenshots, agent, model pulls, greeting -->
     <template v-else-if="a">
       <button class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="22" /></button>
@@ -161,23 +165,26 @@ void hovering
       <StatusIcon v-if="a.state !== 'idle' && a.state !== 'live'" :state="a.state === 'progress' ? 'progress' : a.state === 'fail' ? 'fail' : 'done'" :progress="a.progress" :size="20" />
     </template>
 
-    <!-- idle -->
+    <!-- idle: mascot, then the slots the user picked -->
     <template v-else>
       <button v-if="settings.mascot" class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="24" /></button>
+      <span v-if="settings.leftSlot !== 'none' && !playing" class="slot">
+        <SlotView :kind="settings.leftSlot" :now="now" />
+      </span>
       <div class="grow idle" @click="emit('body')">
-        <template v-if="track.available && track.title">
-          <img v-if="track.art" :src="track.art" class="art" alt="" />
+        <template v-if="playing">
+          <img v-if="track.art" :src="track.art" class="art" alt="" draggable="false" />
           <span class="ellipsis label">{{ track.title }}</span>
         </template>
-        <span v-else class="tabular clock">{{ time }}</span>
+        <SlotView v-else-if="settings.centerSlot !== 'none'" :kind="settings.centerSlot" :now="now" main />
       </div>
-      <span v-if="devices.mic" class="privacy mic" :title="t('micInUse')"><Mic :size="11" /></span>
-      <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse')" />
-      <Equalizer v-if="track.available && track.title" :playing="track.playing" :color="accent || undefined" :height="14" />
-      <span v-else-if="settings.showLoad && sys.now" class="tabular small">{{ load }}%</span>
-      <span v-else-if="weather.ready" class="small weather" @click="emit('body')">
-        <component :is="weatherIcon(weather.code)" :size="14" />
-        <span class="tabular">{{ Math.round(weather.temp) }}°</span>
+      <template v-if="settings.activities.privacy">
+        <span v-if="devices.mic" class="privacy mic" :title="t('micInUse')"><Mic :size="11" /></span>
+        <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse')" />
+      </template>
+      <Equalizer v-if="playing" :playing="track.playing" :color="accent || undefined" :height="14" />
+      <span v-else-if="settings.rightSlot !== 'none'" class="slot" @click="emit('body')">
+        <SlotView :kind="settings.rightSlot" :now="now" />
       </span>
     </template>
   </div>
@@ -370,6 +377,35 @@ void hovering
   border-radius: 2px;
   background: var(--ink);
   transition: transform 90ms linear;
+}
+.slot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.sys-ic {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--raised-2);
+  flex: none;
+  animation: pop 420ms var(--ease);
+}
+.sys-ic.done {
+  background: var(--ok);
+  color: #04140a;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
 }
 .shake {
   animation: shake 0.5s var(--ease) infinite;

@@ -47,6 +47,7 @@ pub fn place(app: &AppHandle) {
         let _ = win.set_position(PhysicalPosition::new(x, area.position.y));
     }
     let _ = win.set_ignore_cursor_events(true);
+    super::webview::harden(&win);
     let _ = win.show();
 }
 
@@ -64,9 +65,12 @@ pub fn start_threads(app: &AppHandle) {
         let mut chord_down = false;
         let mut fullscreen = false;
         let mut tick: u32 = 0;
+        let mut events = super::events::Watch::default();
+        let mut near = true;
         loop {
-            std::thread::sleep(Duration::from_millis(16));
-            tick = tick.wrapping_add(1);
+            // Fast polling only while the cursor is near the island; far away 60 ms is plenty for hover and the chord.
+            std::thread::sleep(Duration::from_millis(if near || inside { 16 } else { 60 }));
+            tick = tick.wrapping_add(if near || inside { 1 } else { 4 });
             if tick % 30 == 0 {
                 origin = win.outer_position().unwrap_or(origin);
                 scale = win.scale_factor().unwrap_or(scale);
@@ -75,17 +79,19 @@ pub fn start_threads(app: &AppHandle) {
             if unsafe { GetCursorPos(&mut p) }.is_ok() {
                 let x = (p.x - origin.x) as f64 / scale;
                 let y = (p.y - origin.y) as f64 / scale;
-                let hit = rects
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .any(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+                let list = rects.lock().unwrap();
+                let hit = list.iter().any(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+                near = list.iter().any(|r| x >= r.x - 120.0 && x <= r.x + r.w + 120.0 && y <= r.y + r.h + 120.0);
+                drop(list);
                 let interactive = hit || focused.load(Ordering::Relaxed) && hit;
                 if interactive != inside {
                     inside = interactive;
                     let _ = win.set_ignore_cursor_events(!inside);
                     let _ = handle.emit("island-hover", inside);
                 }
+            }
+            if tick % 30 == 7 {
+                events.poll(&handle);
             }
             if tick % 30 == 15 {
                 let full = foreground_fullscreen();

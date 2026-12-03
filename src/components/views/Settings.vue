@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Everything configurable, grouped. Changes apply instantly and persist locally.
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { Keyboard, Code, Power, X, Play, Plus } from '@lucide/vue'
+import { Keyboard, Code, Power, X, Play, Plus, Check } from '@lucide/vue'
 import Toggle from '../ui/Toggle.vue'
 import Segmented from '../ui/Segmented.vue'
 import IconButton from '../ui/IconButton.vue'
@@ -11,7 +11,9 @@ import { isWindows, isMobile, platform, openUrl, tryCall, native } from '../../l
 import { keyName, applyShortcut } from '../../lib/shortcut'
 import { memory, forget } from '../../lib/ai/memory'
 import { clearConversation } from '../../lib/ai/agent'
-import { systemVoices, speak } from '../../lib/voice'
+import { systemVoices, speak, offlineSttReady, installOfflineStt, sttProgress } from '../../lib/voice'
+import type { ActivityKey, Slot, FxMode } from '../../lib/settings'
+import type { Key } from '../../lib/i18n'
 import { typing } from '../../lib/ui'
 
 const SURFACES = ['#1c2a44', '#2b4c7e', '#1f4d3a', '#4a2c5e', '#5e2a2a', '#5a4632', '#2f3a3f', '#e8e2d4']
@@ -62,6 +64,60 @@ const voiceList = computed(() => (settings.voice === 'neural' ? ['nova', 'alloy'
 
 const sttOptions = computed(() => [{ id: 'auto', name: t('auto') }, ...PROVIDERS.filter((p) => p.sttModel)])
 const version = __APP_VERSION__
+
+const offline = ref(false)
+const sttError = ref('')
+onMounted(async () => (offline.value = await offlineSttReady()))
+async function getOffline() {
+  sttError.value = ''
+  try {
+    await installOfflineStt()
+    offline.value = await offlineSttReady()
+  } catch (e: any) {
+    sttError.value = String(e?.message || e)
+  }
+}
+
+const speedKey = computed({
+  get: () => (settings.speed > 1.2 ? 'slow' : settings.speed < 0.85 ? 'fast' : 'normal'),
+  set: (v: 'slow' | 'normal' | 'fast') => (settings.speed = v === 'slow' ? 1.4 : v === 'fast' ? 0.7 : 1),
+})
+const slotRows = computed(() => [
+  { key: 'leftSlot' as const, label: t('slotLeft') },
+  { key: 'centerSlot' as const, label: t('slotCenter') },
+  { key: 'rightSlot' as const, label: t('slotRight') },
+])
+const slotOptions = computed<{ value: Slot; label: string }[]>(() => [
+  { value: 'none', label: t('slotNone') },
+  { value: 'clock', label: t('slotClock') },
+  { value: 'date', label: t('slotDate') },
+  { value: 'weather', label: t('slotWeather') },
+  ...(isWindows() || platform() === 'web' ? [{ value: 'cpu' as Slot, label: t('slotCpu') }] : []),
+])
+const ACTS: [ActivityKey, Key][] = [
+  ['caps', 'actCaps'],
+  ['numlock', 'actNum'],
+  ['layout', 'actLayout'],
+  ['clipboard', 'actClipboard'],
+  ['power', 'actPower'],
+  ['battery', 'actBattery'],
+  ['headphones', 'actHeadphones'],
+  ['privacy', 'actPrivacy'],
+  ['downloads', 'actDownloads'],
+  ['screenshots', 'actScreenshots'],
+  ['phone', 'actPhone'],
+  ['calls', 'actCalls'],
+  ['timers', 'actTimers'],
+  ['music', 'actMusic'],
+]
+const activityRows = computed(() => ACTS.filter(([k]) => isWindows() || platform() === 'web' || !['caps', 'numlock', 'layout', 'clipboard', 'power', 'battery', 'privacy', 'downloads'].includes(k)).map(([key, l]) => ({ key, label: t(l) })))
+const fxOptions = computed<{ value: FxMode; label: string }[]>(() => [
+  { value: 'off', label: t('fxOff') },
+  { value: 'snow', label: t('fxSnow') },
+  { value: 'rain', label: t('fxRain') },
+  { value: 'hail', label: t('fxHail') },
+  { value: 'weather', label: t('fxWeather') },
+])
 
 // Android mirrors appearance into the native overlay.
 watch(
@@ -141,13 +197,78 @@ watch(
         <Segmented v-model="settings.motion" :options="[{ value: 'full', label: t('motionFull') }, { value: 'reduced', label: t('motionReduced') }]" />
       </div>
       <Toggle v-model="settings.mascot" :label="t('showMascot')" />
-      <Toggle v-if="isWindows()" v-model="settings.showLoad" :label="t('showLoad')" :hint="t('showLoadHint')" />
+      <Toggle v-model="settings.eyesFollow" :label="t('eyesFollow')" />
+    </section>
+
+    <section class="tile group">
+      <h3 class="section-title">{{ t('islandSection') }}</h3>
+      <Toggle v-if="!isMobile()" v-model="settings.attach" :label="t('attachTop')" :hint="t('attachTopHint')" />
+      <Toggle v-model="settings.outline" :label="t('outline')" />
+      <div class="row line">
+        <span class="grow">{{ t('islandWidth') }}</span>
+        <input v-model.number="settings.width" type="range" min="0.85" max="1.3" step="0.05" class="range" :aria-label="t('islandWidth')" />
+        <span class="tabular small rate">{{ Math.round(settings.width * 100) }}%</span>
+      </div>
+      <div class="row line">
+        <span class="grow">{{ t('animSpeed') }}</span>
+        <Segmented v-model="speedKey" :options="[{ value: 'slow', label: t('speedSlow') }, { value: 'normal', label: t('speedNormal') }, { value: 'fast', label: t('speedFast') }]" />
+      </div>
+      <div v-for="slot in slotRows" :key="slot.key" class="row line">
+        <span class="grow">{{ slot.label }}</span>
+        <select v-model="settings[slot.key]" class="field sel">
+          <option v-for="o in slotOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
+      </div>
+      <Toggle v-model="settings.seconds" :label="t('showSeconds')" />
+      <Toggle v-model="settings.hour24" :label="t('hour24')" />
+      <Toggle v-model="settings.fahrenheit" :label="t('fahrenheit')" />
+      <Toggle v-if="!isMobile()" v-model="settings.hoverExpand" :label="t('hoverExpand')" :hint="t('hoverExpandHint')" />
+      <div class="row line">
+        <span class="grow">{{ t('collapseDelay') }}</span>
+        <input v-model.number="settings.collapseDelay" type="range" min="1" max="10" step="0.5" class="range" :aria-label="t('collapseDelay')" />
+        <span class="tabular small rate">{{ settings.collapseDelay }} {{ t('secShort') }}</span>
+      </div>
+    </section>
+
+    <section class="tile group">
+      <h3 class="section-title">{{ t('activitiesSection') }}</h3>
+      <p class="muted small sub">{{ t('activitiesHint') }}</p>
+      <div class="acts">
+        <Toggle v-for="a in activityRows" :key="a.key" v-model="settings.activities[a.key]" :label="a.label" />
+      </div>
+    </section>
+
+    <section v-if="isWindows() || platform() === 'web'" class="tile group">
+      <h3 class="section-title">{{ t('fxSection') }}</h3>
+      <p class="muted small sub">{{ t('fxHint') }}</p>
+      <div class="row line">
+        <span class="grow">{{ t('fxMode') }}</span>
+        <select v-model="settings.fx" class="field sel">
+          <option v-for="o in fxOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
+      </div>
+      <template v-if="settings.fx !== 'off'">
+        <div class="row line">
+          <span class="grow">{{ t('fxAmount') }}</span>
+          <input v-model.number="settings.fxAmount" type="range" min="0.1" max="1" step="0.05" class="range" :aria-label="t('fxAmount')" />
+          <span class="tabular small rate">{{ Math.round(settings.fxAmount * 100) }}%</span>
+        </div>
+        <div class="row line">
+          <span class="grow">{{ t('fxWind') }}</span>
+          <input v-model.number="settings.fxWind" type="range" min="-1" max="1" step="0.1" class="range" :aria-label="t('fxWind')" />
+          <span class="tabular small rate">{{ settings.fxWind > 0 ? '→' : settings.fxWind < 0 ? '←' : '·' }}</span>
+        </div>
+        <Toggle v-model="settings.fxPile" :label="t('fxPile')" :hint="t('fxPileHint')" />
+      </template>
     </section>
 
     <section class="tile group">
       <h3 class="section-title">{{ t('voice') }}</h3>
       <div class="row line">
-        <span class="grow">{{ t('voiceEngine') }}</span>
+        <span class="grow col">
+          {{ t('voiceEngine') }}
+          <small v-if="settings.voice === 'neural'" class="muted">{{ t('neuralNeedsKey') }}</small>
+        </span>
         <Segmented v-model="settings.voice" :options="[{ value: 'system', label: t('systemVoice') }, { value: 'neural', label: t('neuralVoice') }]" @update:model-value="settings.voiceName = ''" />
       </div>
       <div class="row line">
@@ -169,12 +290,23 @@ watch(
           <option v-for="o in sttOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
         </select>
       </div>
+      <div v-if="isWindows()" class="row line">
+        <span class="grow">{{ t('offlineStt') }}<span class="hint">{{ offline ? t('offlineSttReady') : t('offlineSttHint') }}</span></span>
+        <span v-if="sttProgress" class="tabular small">{{ sttProgress.total ? Math.round((sttProgress.received / sttProgress.total) * 100) : 0 }}%</span>
+        <button v-else-if="!offline" class="btn" @click="getOffline">{{ t('download') }}</button>
+        <Check v-else :size="16" class="ok" />
+      </div>
+      <p v-if="sttError" class="error small">{{ sttError }}</p>
       <Toggle v-model="settings.speakReplies" :label="t('speakReplies')" :hint="t('speakRepliesHint')" />
       <Toggle v-if="isWindows()" v-model="settings.wakeWord" :label="t('wakeWord')" :hint="t('wakeWordHint')" />
     </section>
 
     <section class="tile group">
       <h3 class="section-title">{{ t('agent') }}</h3>
+      <div class="row line">
+        <span class="grow">{{ t('address') }}</span>
+        <Segmented v-model="settings.address" :options="[{ value: 'ty', label: t('addressTy') }, { value: 'vy', label: t('addressVy') }]" />
+      </div>
       <Toggle v-if="isWindows()" v-model="settings.agentControl" :label="t('agentControl')" :hint="t('agentControlHint')" />
       <div class="lbl">
         <span>{{ t('memory') }}</span>
@@ -206,6 +338,15 @@ watch(
 </template>
 
 <style scoped>
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.col small {
+  font-size: 11px;
+}
 .settings {
   display: flex;
   flex-direction: column;
@@ -219,6 +360,21 @@ watch(
 }
 .line {
   min-height: 42px;
+}
+.sub {
+  margin: -2px 0 6px;
+}
+.acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 18px;
+}
+.ok {
+  color: var(--ok);
+}
+.error {
+  color: var(--bad);
+  margin: 0;
 }
 .hint {
   display: block;

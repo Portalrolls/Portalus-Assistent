@@ -2,7 +2,8 @@
 // timers), encoded to 16 kHz WAV and transcribed by the chosen provider. Output: the system voice
 // via Web Speech (no SAPI setup), or a neural voice from Pollinations.
 import { ref } from 'vue'
-import { http, httpBytes, httpUpload, native, platform, secretGet, errorText } from './bridge'
+import { httpBytes, httpUpload, native, platform, secretGet, errorText, call, on } from './bridge'
+import { t } from './i18n'
 import { settings, provider, PROVIDERS } from './settings'
 import { level, setMood, mood } from './mascot'
 
@@ -46,10 +47,12 @@ export async function speak(text: string): Promise<void> {
   const prev = mood.value
   setMood('speaking')
   try {
-    if (settings.voice === 'neural') {
-      const url = `https://text.pollinations.ai/${encodeURIComponent(say)}?model=openai-audio&voice=${settings.voiceName || 'nova'}`
-      const r = await httpBytes({ url, timeout: 60000 })
-      if (r.status < 400 && r.mime.startsWith('audio')) {
+    // Pollinations voice needs a (free) key since 2026; without one we go straight to the system voice.
+    const pkey = settings.voice === 'neural' ? await secretGet('key-pollinations').catch(() => null) : null
+    if (pkey) {
+      const url = `https://gen.pollinations.ai/text/${encodeURIComponent(say)}?model=openai-audio&voice=${settings.voiceName || 'nova'}`
+      const r = await httpBytes({ url, headers: { Authorization: `Bearer ${pkey}` }, timeout: 60000 }).catch(() => null)
+      if (r && r.status < 400 && r.mime.startsWith('audio')) {
         await new Promise<void>((resolve) => {
           audio = new Audio(r.dataUrl)
           audio.playbackRate = settings.voiceRate
@@ -224,6 +227,28 @@ async function sttProvider() {
   return null
 }
 
+export const sttProgress = ref<{ received: number; total: number; stage: string } | null>(null)
+
+/** Offline recognizer state on Windows: is the Vosk runtime and the model for this language on disk. */
+export async function offlineSttReady(): Promise<boolean> {
+  if (platform() !== 'windows') return false
+  return call<{ installed: boolean }>('stt_status', { lang: settings.lang })
+    .then((r) => !!r.installed)
+    .catch(() => false)
+}
+
+/** Downloads the offline recognizer (~45 MB). Progress arrives as `stt-progress` events. */
+export async function installOfflineStt(): Promise<void> {
+  const off = await on<{ received: number; total: number; stage: string }>('stt-progress', (e) => (sttProgress.value = e))
+  try {
+    sttProgress.value = { received: 0, total: 0, stage: 'lib' }
+    await call('stt_install', { lang: settings.lang })
+  } finally {
+    off()
+    sttProgress.value = null
+  }
+}
+
 export async function transcribe(pcm: Float32Array): Promise<string> {
   const data = wav(pcm)
   const p = await sttProvider()
@@ -241,28 +266,10 @@ export async function transcribe(pcm: Float32Array): Promise<string> {
     if (r.status >= 400) throw new Error(errorText(r.status, r.body))
     return (JSON.parse(r.body).text || '').trim()
   }
-  const key = await secretGet('key-pollinations')
-  const r = await http({
-    url: 'https://text.pollinations.ai/openai',
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({
-      model: 'openai-audio',
-      private: true,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Transcribe this audio verbatim in its original language. Reply with the transcript only, nothing else.' },
-            { type: 'input_audio', input_audio: { data: b64(data), format: 'wav' } },
-          ],
-        },
-      ],
-    }),
-    timeout: 60000,
-  })
-  if (r.status >= 400) throw new Error(errorText(r.status, r.body))
-  return (JSON.parse(r.body).choices?.[0]?.message?.content || '').trim().replace(/^["«]|["»]$/g, '')
+  if (await offlineSttReady()) {
+    return ((await call<string>('stt_transcribe', { wav: b64(data), lang: settings.lang })) || '').trim()
+  }
+  throw new Error(t('sttMissing'))
 }
 
 /** One phrase from the mic. Android uses the system recognizer, which is free and offline-capable. */

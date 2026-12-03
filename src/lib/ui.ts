@@ -4,6 +4,7 @@ import { current } from './activity'
 import { track } from './media'
 import { busy } from './ai/agent'
 import { callActive } from './voice'
+import { settings } from './settings'
 
 export type Mode = 'compact' | 'chat' | 'panel' | 'music'
 export type Tab = 'home' | 'chat' | 'system' | 'tools' | 'models' | 'devices' | 'settings'
@@ -33,12 +34,17 @@ export function collapse() {
 export const holding = computed(() => pinned.value || typing.value || !!replyingTo.value || callActive.value || (mode.value === 'chat' && busy.value))
 
 let leaveTimer = 0
+let enterTimer = 0
 watch(hovering, (h) => {
   clearTimeout(leaveTimer)
+  clearTimeout(enterTimer)
+  if (h && settings.hoverExpand && mode.value === 'compact' && !current.value) {
+    enterTimer = window.setTimeout(() => hovering.value && mode.value === 'compact' && open('panel', 'home'), 450)
+  }
   if (!h && mode.value !== 'compact') {
     leaveTimer = window.setTimeout(() => {
       if (!hovering.value && !holding.value && autoCollapse()) collapse()
-    }, 1800)
+    }, settings.collapseDelay * 1000)
   }
 })
 
@@ -62,8 +68,9 @@ export const shape = computed<Shape>(() => {
     if (a.kind === 'alarm' && a.state === 'ringing') return { w: 360, h: 68, r: 28 }
     if (a.kind === 'greeting') return { w: 320, h: 38, r: 19 }
     if (a.kind === 'record') return { w: 230, h: 38, r: 19 }
+    if (a.data?.icon) return { w: 250, h: 38, r: 19 }
     return { w: 330, h: 38, r: 19 }
   }
-  if (track.available && track.title) return { w: hovering.value ? 262 : 250, h: 38, r: 19 }
+  if (settings.activities.music && track.available && track.title) return { w: hovering.value ? 262 : 250, h: 38, r: 19 }
   return { w: hovering.value ? 200 : 188, h: 38, r: 19 }
 })
