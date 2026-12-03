@@ -8,4 +8,4 @@ g.localStorage ??= {
 }
 g.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
 g.window ??= globalThis
-g.navigator ??= { language: 'ru-RU' }
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'ru-RU' }, configurable: true })
