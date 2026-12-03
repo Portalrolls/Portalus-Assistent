@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // AI providers, API keys (stored encrypted by the OS, never in the repo), local models via Ollama.
 import { ref, onMounted, computed, watch } from 'vue'
-import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw } from '../../lib/icons'
+import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw, Cloud, Wallpaper } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Segmented from '../ui/Segmented.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
@@ -66,7 +66,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
 <template>
   <div class="models">
     <section class="tile block">
-      <h3 class="section-title">{{ t('provider') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #0a84ff"><Cloud :size="13" weight="fill" /></span>{{ t('provider') }}</h3>
       <div class="providers">
         <button v-for="p in PROVIDERS" :key="p.id" class="prov" :class="{ on: settings.provider === p.id }" @click="settings.provider = p.id">
           <span class="ellipsis">{{ p.name }}</span>
@@ -143,7 +143,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
     </section>
 
     <section class="tile block">
-      <h3 class="section-title">{{ t('images') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #ff375f"><Wallpaper :size="13" weight="fill" /></span>{{ t('images') }}</h3>
       <div class="row">
         <span class="grow">{{ t('imageModel') }}</span>
         <Segmented v-model="settings.imageModel" :options="[{ value: 'flux', label: 'Flux' }, { value: 'turbo', label: 'Turbo' }]" />

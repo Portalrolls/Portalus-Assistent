@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Home: time, weather, calendar with reminders, player and quick actions.
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Camera, Video, Timer, AudioLines, ChevronLeft, ChevronRight, Play, Pause, SkipForward, Plus, X, Wind, CloudSun, MusicNote } from '../../lib/icons'
+import { Shot, Video, Timer, AudioLines, ChevronLeft, ChevronRight, Play, Pause, SkipForward, Plus, X, Wind, CloudSun, MusicNote } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Equalizer from '../ui/Equalizer.vue'
 import { weather, weatherIcon, weatherText, refreshWeather } from '../../lib/weather'
@@ -146,12 +146,18 @@ function voice() {
     </section>
 
     <section class="actions">
-      <button v-if="isWindows()" class="action" @click="takeScreenshot"><Camera :size="18" /><span>{{ t('screenshot') }}</span></button>
-      <button v-if="isWindows()" class="action" :class="{ on: recording.active }" @click="recording.active ? stopRecording() : startRecording()">
-        <Video :size="18" /><span>{{ recording.active ? t('stopRecording') : t('recordScreen') }}</span>
+      <button v-if="isWindows()" class="action" @click="takeScreenshot">
+        <span class="ico" style="--c: #0a84ff"><Shot :size="17" weight="fill" /></span><span class="ellipsis">{{ t('screenshot') }}</span>
       </button>
-      <button class="action" @click="addTimer(300, t('timer5'))"><Timer :size="18" /><span>{{ t('timer5') }}</span></button>
-      <button class="action" @click="voice"><AudioLines :size="18" /><span>{{ t('voiceMode') }}</span></button>
+      <button v-if="isWindows()" class="action" :class="{ on: recording.active }" @click="recording.active ? stopRecording() : startRecording()">
+        <span class="ico" style="--c: #ff453a"><Video :size="17" weight="fill" /></span><span class="ellipsis">{{ recording.active ? t('stopRecording') : t('recordScreen') }}</span>
+      </button>
+      <button class="action" @click="addTimer(300, t('timer5'))">
+        <span class="ico" style="--c: #ff9f0a"><Timer :size="17" weight="fill" /></span><span class="ellipsis">{{ t('timer5') }}</span>
+      </button>
+      <button class="action" @click="voice">
+        <span class="ico" style="--c: #30d158"><AudioLines :size="17" weight="fill" /></span><span class="ellipsis">{{ t('voiceMode') }}</span>
+      </button>
     </section>
   </div>
 </template>
@@ -326,9 +332,10 @@ function voice() {
 .action {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 12px;
+  gap: 10px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px 0 7px;
   border-radius: 13px;
   background: var(--raised);
   box-shadow: var(--control-shadow);
@@ -343,6 +350,27 @@ function voice() {
 }
 .action.on {
   color: var(--bad);
+}
+.ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--c);
+  color: #fff;
+}
+.action.on .ico {
+  animation: rec 1.6s ease-in-out infinite;
+}
+@keyframes rec {
+  50% {
+    opacity: 0.55;
+  }
+}
+[data-motion='reduced'] .action.on .ico {
+  animation: none;
 }
 @keyframes rise {
   from {

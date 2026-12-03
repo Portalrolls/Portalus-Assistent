@@ -130,11 +130,24 @@ select {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
+/* No sideways scrolling anywhere; the vertical bar is a thin thumb that only shows on hover. */
+html,
+body,
+#app {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+:hover::-webkit-scrollbar-thumb {
   background: var(--raised-2);
   border-radius: 8px;
   border: 2px solid transparent;
@@ -196,10 +209,22 @@ select {
 }
 
 .section-title {
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
   margin: 0 0 8px;
+}
+.section-title .sq {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--c);
+  color: #fff;
 }
 
 .row {

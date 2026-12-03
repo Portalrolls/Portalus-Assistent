@@ -165,8 +165,8 @@ export function applyTheme() {
   root.dataset.tone = light ? 'light' : 'dark'
   root.style.setProperty('--surface-rgb', `${r} ${g} ${b}`)
   root.style.setProperty('--surface', surface)
-  // Black reads as a notch when compact; the open panel is one step lighter so it sits like a system flyout.
-  root.style.setProperty('--panel-fill', s.theme === 'black' && s.material === 'matte' ? '#161618' : 'var(--island-fill)')
+  // The open panel is the same surface as the notch, so it reads as one object growing out of it.
+  root.style.setProperty('--panel-fill', 'var(--island-fill)')
   // The accent must stay visible on the surface: swap near-white for ink on light islands and vice versa.
   let accent = s.accent
   if (Math.abs(luminance(accent) - luminance(surface)) < 0.25) accent = light ? '#111114' : '#f2f2f2'

@@ -65,6 +65,7 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
   gap: 2px;
   width: 68px;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: none;
   padding: 12px 0;
   border-right: 1px solid var(--line);
@@ -143,6 +144,7 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   margin-right: -8px;
   padding-right: 8px;
 }

@@ -16,6 +16,18 @@ import { call, isWindows, openUrl } from '../../lib/bridge'
 import { typing, open, mode, collapse } from '../../lib/ui'
 import { react } from '../../lib/mascot'
 import { codeAvailable, pickProject } from '../../lib/ai/code'
+import { favicon } from '../../lib/ai/more'
+
+const copiedHex = ref('')
+async function copyHex(hex: string) {
+  try {
+    await navigator.clipboard.writeText(hex)
+  } catch {
+    await call('clip_set', { text: hex }).catch(() => {})
+  }
+  copiedHex.value = hex
+  setTimeout(() => copiedHex.value === hex && (copiedHex.value = ''), 1200)
+}
 
 const props = defineProps<{ compact?: boolean }>()
 const text = ref('')
@@ -289,6 +301,16 @@ defineExpose({ focus: () => input.value?.focus() })
             </div>
           </div>
           <ImageGrid v-for="set in item.images" :key="set.id" :set="set" />
+          <div v-for="(p, pi) in item.palettes" :key="'p' + pi" class="palette">
+            <div class="palette-title">{{ p.title }}</div>
+            <div class="swatches">
+              <button v-for="c in p.colors" :key="c.hex + c.name" class="swatch" :title="c.hex" @click="copyHex(c.hex)">
+                <span class="chip-color" :style="{ background: c.hex }" />
+                <span class="sw-name ellipsis">{{ c.name || c.hex }}</span>
+                <span class="sw-hex">{{ copiedHex === c.hex ? t('copied') : c.hex }}</span>
+              </button>
+            </div>
+          </div>
           <details v-if="item.reasoning && !compact" class="reasoning">
             <summary>{{ t('reasoning') }} <ChevronDown :size="12" /></summary>
             <p>{{ item.reasoning }}</p>
@@ -297,6 +319,12 @@ defineExpose({ focus: () => input.value?.focus() })
             <span class="shimmer">{{ t('thinking') }}</span>
           </div>
           <div v-if="item.text" class="text" :class="{ streaming: item.state === 'streaming' }" v-html="md(item.text)" />
+          <div v-if="item.sources?.length" class="sources">
+            <button v-for="src in item.sources" :key="src.url" class="source" :title="src.title" @click="openUrl(src.url)">
+              <img :src="favicon(src.host)" alt="" width="14" height="14" loading="lazy" @error="($event.target as HTMLImageElement).style.visibility = 'hidden'" />
+              <span class="ellipsis">{{ src.host.replace(/^www\./, '') }}</span>
+            </button>
+          </div>
           <div v-if="item.state === 'error'" class="error">{{ item.error }} <button v-if="item.error?.includes('API')" class="link" @click="open('panel', 'models')">{{ t('openModels') }}</button></div>
           <div v-if="item.state === 'stopped'" class="muted small">{{ t('stopped') }}</div>
           <div v-if="item.state === 'done' && item.text" class="tools">
@@ -348,6 +376,28 @@ defineExpose({ focus: () => input.value?.focus() })
 </template>
 
 <style scoped>
+.steps { align-self: stretch; }
+.sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.source {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 170px;
+  height: 26px; padding: 0 10px 0 7px; border-radius: 13px;
+  background: var(--raised); color: var(--muted);
+  font-size: 12px; transition: background 0.15s, color 0.15s;
+}
+.source:hover { background: var(--raised-2); color: var(--ink); }
+.source img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.palette { margin: 6px 0; width: 100%; align-self: stretch; }
+.palette-title { font-size: 12px; color: var(--faint); margin-bottom: 6px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.swatch {
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 4px 6px;
+  border-radius: 10px; background: var(--raised); text-align: left; min-width: 0;
+  transition: background 0.15s;
+}
+.swatch:hover { background: var(--raised-2); }
+.chip-color { height: 34px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.sw-name { font-size: 12px; padding: 0 3px; }
+.sw-hex { font-size: 11px; padding: 0 3px; color: var(--faint); font-family: ui-monospace, monospace; }
 .chat {
   display: flex;
   flex-direction: column;
@@ -375,6 +425,7 @@ defineExpose({ focus: () => input.value?.focus() })
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px 14px 8px;
   display: flex;
   flex-direction: column;
@@ -497,7 +548,8 @@ defineExpose({ focus: () => input.value?.focus() })
   padding: 10px;
   border-radius: 10px;
   background: var(--raised);
-  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .text :deep(pre code) {
   padding: 0;
@@ -613,7 +665,7 @@ button.step:disabled {
   margin: 0;
   padding: 6px 8px;
   max-height: 180px;
-  overflow: auto;
+  overflow: hidden auto;
   font: 11.5px/1.45 'Cascadia Mono', Consolas, ui-monospace, monospace;
   white-space: pre-wrap;
   word-break: break-word;
@@ -724,7 +776,7 @@ button.step:disabled {
   margin: 4px 0;
   white-space: pre-wrap;
   max-height: 140px;
-  overflow: auto;
+  overflow: hidden auto;
 }
 .error {
   color: var(--bad);

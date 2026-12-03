@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Timers, stopwatch, alarms, screenshot and screen recording.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Play, Pause, X, RotateCcw, Flag, Camera, Video, Plus, Trash2 } from '../../lib/icons'
+import { Play, Pause, X, RotateCcw, Flag, Camera, Video, Plus, Trash2, AlarmClockOff, Gauge, Timer } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Ring from '../ui/Ring.vue'
 import { clock, addTimer, cancelTimer, togglePause, addAlarm, removeAlarm, saveAlarms } from '../../lib/timers'
@@ -65,7 +65,7 @@ function toggleDay(a: (typeof clock.alarms)[number], d: number) {
 <template>
   <div class="tools">
     <section class="tile col">
-      <h3 class="section-title">{{ t('timers') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #ff9f0a"><Timer :size="13" weight="fill" /></span>{{ t('timers') }}</h3>
       <div class="presets">
         <button v-for="p in presets" :key="p" class="chip" @click="addTimer(p)">{{ p < 3600 ? p / 60 + ' ' + t('minShort') : '1 ' + t('hourShort') }}</button>
       </div>
@@ -88,7 +88,7 @@ function toggleDay(a: (typeof clock.alarms)[number], d: number) {
     </section>
 
     <section class="tile col">
-      <h3 class="section-title">{{ t('stopwatch') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #64d2ff"><Gauge :size="13" weight="fill" /></span>{{ t('stopwatch') }}</h3>
       <div class="sw tabular">{{ fmtSw(swTime) }}</div>
       <div class="row center">
         <IconButton :icon="RotateCcw" :label="t('reset')" :size="34" :disabled="!swTime" @click="swReset" />
@@ -107,7 +107,7 @@ function toggleDay(a: (typeof clock.alarms)[number], d: number) {
     </section>
 
     <section class="tile col alarms">
-      <h3 class="section-title">{{ t('alarms') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #ff453a"><AlarmClockOff :size="13" weight="fill" /></span>{{ t('alarms') }}</h3>
       <form class="row" @submit.prevent="addAlarm(alarmTime, alarmLabel); alarmLabel = ''">
         <input v-model="alarmTime" type="time" class="field time" :aria-label="t('time')" />
         <input v-model="alarmLabel" class="field" :placeholder="t('alarmLabel')" />
@@ -192,6 +192,7 @@ function toggleDay(a: (typeof clock.alarms)[number], d: number) {
 .laps {
   max-height: 70px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .lap {
   display: flex;

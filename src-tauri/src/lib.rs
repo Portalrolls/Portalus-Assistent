@@ -141,6 +141,12 @@ pub fn run() {
             #[cfg(windows)]
             win::island::agent_busy,
             #[cfg(windows)]
+            win::extra::sys_volume,
+            #[cfg(windows)]
+            win::extra::clip_get,
+            #[cfg(windows)]
+            win::extra::clip_set,
+            #[cfg(windows)]
             win::stt::stt_status,
             #[cfg(windows)]
             win::stt::stt_install,

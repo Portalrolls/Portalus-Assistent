@@ -58,12 +58,17 @@ pub fn record_start(state: tauri::State<'_, Recording>) -> Result<String, String
         return Err("already recording".into());
     }
     let monitor = Monitor::primary().map_err(|e| e.to_string())?;
-    let (w, h) = (monitor.width().map_err(|e| e.to_string())?, monitor.height().map_err(|e| e.to_string())?);
+    // H.264 needs even dimensions.
+    let (w, h) = (monitor.width().map_err(|e| e.to_string())? & !1, monitor.height().map_err(|e| e.to_string())? & !1);
+    // Windows 10 can't hide the capture border or toggle the cursor; asking for it makes the capture fail.
+    use windows_capture::graphics_capture_api::GraphicsCaptureApi;
+    let border = if GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false) { DrawBorderSettings::WithoutBorder } else { DrawBorderSettings::Default };
+    let cursor = if GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) { CursorCaptureSettings::WithCursor } else { CursorCaptureSettings::Default };
     let path = super::screen::new_file(dirs::video_dir(), "Portalus", "Запись", "mp4");
     let settings = Settings::new(
         monitor,
-        CursorCaptureSettings::WithCursor,
-        DrawBorderSettings::WithoutBorder,
+        cursor,
+        border,
         SecondaryWindowSettings::Default,
         MinimumUpdateIntervalSettings::Default,
         DirtyRegionSettings::Default,

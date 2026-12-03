@@ -145,6 +145,7 @@ async function focus(w: Win) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .item {
   display: flex;

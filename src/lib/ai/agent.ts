@@ -7,6 +7,7 @@ import { settings, provider } from '../settings'
 import { memory } from './memory'
 import { platform, tryCall, on, inTauri } from '../bridge'
 import { codePrompt, codeAvailable, type Approval } from './code'
+import type { Source, Swatch } from './more'
 import { setMood, react, stripMood, type Mood } from '../mascot'
 import { pushActivity, updateActivity } from '../activity'
 import { t, type Key } from '../i18n'
@@ -38,6 +39,8 @@ export interface Item {
   images?: ImageSet[]
   error?: string
   approval?: PendingApproval | null
+  sources?: Source[]
+  palettes?: { title: string; colors: Swatch[] }[]
 }
 
 export const conversation = reactive<Item[]>(loadConversation())
@@ -124,6 +127,14 @@ const stepKeys: Record<string, Key> = {
   edit_file: 'stepEdit',
   write_file: 'stepWrite',
   run_command: 'stepRun',
+  set_appearance: 'stepAppearance',
+  show_palette: 'stepPalette',
+  call_me: 'stepCallMe',
+  clipboard: 'stepClipboard',
+  volume: 'stepVolume',
+  get_weather: 'stepWeather',
+  add_reminder: 'stepReminder',
+  open_panel: 'stepPanel',
 }
 
 function stepLabel(name: string, args: string): string {
@@ -158,6 +169,14 @@ Every reply starts with one mood tag for your face: [[mood:happy]], [[mood:sad]]
 
 Reply in ${ru ? 'Russian' : 'English'} unless the user writes in another language. Light Markdown only when it helps (lists, code).
 Now: ${now.toLocaleString(ru ? 'ru-RU' : 'en-US', { dateStyle: 'full', timeStyle: 'short' })}.${facts}
+
+How you work:
+- Think before acting. Understand what the user really wants; if a request is ambiguous but low-risk, pick the most likely meaning and do it.
+- Use tools instead of guessing. Anything current or factual (news, prices, versions, schedules, people, places, how-to) goes through web_search, then read_url on the 1-2 best results, then a short answer built on what you read. Do not invent facts, links or numbers. The user sees the sites you used as icons, so do not paste raw URLs unless asked.
+- Check your work: after an action, confirm it from the tool result; if a tool fails, try a different approach once, then explain briefly.
+- Keep answers short and concrete: the answer first, then the 2-4 details that matter.
+- Design questions: suggest concrete colours with show_palette, fonts and sizes; you can restyle the island itself with set_appearance.
+- If the user asks you to call them, wake them or check in later, use call_me.
 
 Tools:
 - For tasks with several steps, call update_plan first and keep it updated.
@@ -238,6 +257,11 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
       pendingImages.push({ dataUrl, note })
     },
     setPlan: (steps) => (item.plan = steps),
+    addSources: (list) => {
+      const have = new Set((item.sources ||= []).map((x) => x.url))
+      for (const x of list) if (x.host && !have.has(x.url) && item.sources.length < 10) item.sources.push(x), have.add(x.url)
+    },
+    showPalette: (title, colors) => (item.palettes ||= []).push({ title, colors }),
     output: (text, diff) => {
       if (!step) return
       if (text) step.output = text

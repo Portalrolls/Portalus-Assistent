@@ -5,11 +5,21 @@ import { call } from './bridge'
 import { pushActivity, dismissActivity } from './activity'
 import { t } from './i18n'
 
+// Fold the open panel back into the notch first so the picture shows the desktop, not Portalus.
+async function getOutOfTheWay() {
+  const ui = await import('./ui')
+  if (ui.mode.value !== 'compact') {
+    ui.collapse()
+    await new Promise((r) => setTimeout(r, 380))
+  }
+}
+
 export const recording = reactive({ active: false, seconds: 0 })
 let tick = 0
 
 export async function startRecording() {
   if (recording.active) return
+  await getOutOfTheWay()
   try {
     await call<string>('record_start')
   } catch (e) {
@@ -37,6 +47,7 @@ export async function stopRecording() {
 }
 
 export async function takeScreenshot() {
+  await getOutOfTheWay()
   pushActivity({ id: 'shot', kind: 'screenshot', state: 'progress', title: t('screenshot') })
   try {
     const s = await call<{ path: string }>('screenshot', { save: true, hide: true })

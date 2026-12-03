@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Phone link. Desktop shows the QR code; the phone scans it. Either side can disconnect.
 import { onMounted, ref } from 'vue'
-import { Smartphone, Monitor, LinkOff, Upload, FolderOpen, ScanLine, ArrowDownLeft, ArrowUpRight } from '../../lib/icons'
+import { Smartphone, Monitor, LinkOff, Upload, FolderOpen, ScanLine, ArrowDownLeft, ArrowUpRight, Folder } from '../../lib/icons'
 import StatusIcon from '../ui/StatusIcon.vue'
 import { link, showPairing, unpairDesktop, sendFilesToPhone, scanAndPair, unpairMobile, sendFileFromPhone } from '../../lib/phone'
 import { isWindows, isMobile, call } from '../../lib/bridge'
@@ -71,7 +71,7 @@ function openFolder() {
     </section>
 
     <section v-if="link.files.length" class="tile files">
-      <h3 class="section-title">{{ t('files') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #0a84ff"><Folder :size="13" weight="fill" /></span>{{ t('files') }}</h3>
       <div v-for="(f, i) in link.files.slice(0, 12)" :key="i" class="file">
         <component :is="f.dir === 'in' ? ArrowDownLeft : ArrowUpRight" :size="15" class="muted" />
         <span class="grow ellipsis">{{ f.name }}</span>

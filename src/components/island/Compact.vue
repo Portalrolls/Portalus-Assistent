@@ -13,6 +13,7 @@ import { clock, cancelTimer, togglePause, stopRinging, addTimer } from '../../li
 import { settings } from '../../lib/settings'
 import { replyingTo, typing, open } from '../../lib/ui'
 import { replyToPhone, callAction, dismissOnPhone } from '../../lib/phone'
+import { answerSelfCall, declineSelfCall } from '../../lib/ai/more'
 import { callActive, endCall, heard, listening, speaking } from '../../lib/voice'
 import { level } from '../../lib/mascot'
 import { t, formatDuration } from '../../lib/i18n'
@@ -83,11 +84,11 @@ const playing = computed(() => settings.activities.music && track.available && !
       <button class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="a.state === 'ringing' ? 30 : 22" /></button>
       <div class="grow col">
         <span class="title ellipsis">{{ a.title }}</span>
-        <span v-if="a.state === 'ringing'" class="sub ellipsis">{{ t('incomingCall') }} · {{ a.detail }}</span>
+        <span v-if="a.state === 'ringing'" class="sub ellipsis">{{ a.data?.self ? t('selfCallFrom') : t('incomingCall') }}{{ a.detail ? ' · ' + a.detail : '' }}</span>
       </div>
       <template v-if="a.state === 'ringing'">
-        <button class="round bad" :aria-label="t('decline')" @click="callAction(a.data!.notice.id, 'end')"><PhoneOff :size="17" /></button>
-        <button class="round good ring-anim" :aria-label="t('answer')" @click="callAction(a.data!.notice.id, 'answer')"><Phone :size="17" /></button>
+        <button class="round bad" :aria-label="t('decline')" @click="a.data?.self ? declineSelfCall() : callAction(a.data!.notice.id, 'end')"><PhoneOff :size="17" weight="fill" /></button>
+        <button class="round good ring-anim" :aria-label="t('answer')" @click="a.data?.self ? answerSelfCall(a.data.opening) : callAction(a.data!.notice.id, 'answer')"><Phone :size="17" weight="fill" /></button>
       </template>
       <template v-else>
         <span class="live-dot" />

@@ -378,6 +378,17 @@ export const ru = {
   weatherFailed: "Погода недоступна, нет сети",
   nothingPlayingHint: "Включите музыку в любом плеере или браузере",
   callOnPc: "Идёт звонок",
+  volumeLevel: "Громкость {n}%",
+  stepAppearance: "Меняю вид острова",
+  stepPalette: "Подбираю цвета",
+  stepCallMe: "Ставлю звонок",
+  stepClipboard: "Буфер обмена",
+  stepVolume: "Громкость",
+  stepWeather: "Смотрю погоду",
+  stepReminder: "Добавляю напоминание",
+  stepPanel: "Открываю раздел",
+  sources: "Источники",
+  selfCallFrom: "Portalus звонит",
 }
 
 export const en: Record<keyof typeof ru, string> = {
@@ -759,4 +770,15 @@ export const en: Record<keyof typeof ru, string> = {
   weatherFailed: "Weather unavailable, no network",
   nothingPlayingHint: "Start music in any player or browser",
   callOnPc: "Call in progress",
+  volumeLevel: "Volume {n}%",
+  stepAppearance: "Restyling the island",
+  stepPalette: "Picking colours",
+  stepCallMe: "Scheduling a call",
+  stepClipboard: "Clipboard",
+  stepVolume: "Volume",
+  stepWeather: "Checking the weather",
+  stepReminder: "Adding a reminder",
+  stepPanel: "Opening a page",
+  sources: "Sources",
+  selfCallFrom: "Portalus is calling",
 }
