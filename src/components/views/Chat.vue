@@ -427,7 +427,6 @@ defineExpose({ focus: () => input.value?.focus() })
 .msg {
   display: flex;
   flex-direction: column;
-  animation: rise var(--t-mid) var(--ease);
 }
 .user {
   align-items: flex-end;
@@ -510,17 +509,6 @@ defineExpose({ focus: () => input.value?.focus() })
   text-underline-offset: 2px;
   text-decoration-color: var(--muted);
 }
-.streaming > :deep(:last-child)::after {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 4px;
-  border-radius: 50%;
-  background: var(--ink);
-  vertical-align: middle;
-  animation: blink 0.9s infinite;
-}
 .thinking {
   font-weight: 500;
 }
@@ -584,7 +572,6 @@ defineExpose({ focus: () => input.value?.focus() })
   font-size: 12.5px;
   color: var(--muted);
   min-width: 0;
-  animation: rise var(--t-mid) var(--ease);
 }
 .step-wrap {
   min-width: 0;
@@ -648,7 +635,6 @@ button.step:disabled {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--raised);
-  animation: rise var(--t-mid) var(--ease);
 }
 .approve-head {
   display: flex;
@@ -845,17 +831,6 @@ textarea::placeholder {
 .pop-leave-to {
   opacity: 0;
   transform: scale(0.94) translateY(4px);
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
 }
 @keyframes breathe {
   50% {
