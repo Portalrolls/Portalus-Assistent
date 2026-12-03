@@ -9,8 +9,9 @@ import { createSet, render, picker, type ImageSet } from './images'
 import { gaze, react } from '../mascot'
 import { memory, remember } from './memory'
 import { codeTools, codeAvailable, type CodeCtx } from './code'
+import { moreTools, hostOf, type MoreCtx, type Source } from './more'
 
-export interface ToolContext extends CodeCtx {
+export interface ToolContext extends CodeCtx, MoreCtx {
   showImages: (set: ImageSet) => void
   attachScreenshot: (dataUrl: string, note: string) => void
   setPlan: (steps: { text: string; done: boolean }[]) => void
@@ -28,11 +29,41 @@ const desktop = () => isWindows()
 const android = () => platform() === 'android'
 const control_ = () => isWindows() && settings.agentControl
 
-function stripHtml(html: string, max = 6000): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  doc.querySelectorAll('script,style,noscript,svg,nav,footer,header,iframe').forEach((n) => n.remove())
-  return (doc.body?.innerText || doc.body?.textContent || '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{2,}/g, ' ').trim().slice(0, max)
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+
+/** Main readable text: prefers <article>/<main>, drops navigation and boilerplate. */
+function pageText(doc: Document, max = 9000): string {
+  doc.querySelectorAll('script,style,noscript,svg,nav,footer,header,iframe,form,aside,[role=navigation],[aria-hidden=true]').forEach((n) => n.remove())
+  const root = (doc.querySelector('article') || doc.querySelector('main') || doc.querySelector('[role=main]') || doc.body) as HTMLElement | null
+  const text = root?.innerText || root?.textContent || ''
+  return text.replace(/\n{3,}/g, '\n\n').replace(/[ \t]{2,}/g, ' ').trim().slice(0, max)
 }
+
+async function searchDuck(q: string) {
+  const r = await http({ url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kl=${settings.lang === 'en' ? 'us-en' : 'ru-ru'}`, headers: { 'User-Agent': UA } })
+  const doc = new DOMParser().parseFromString(r.body, 'text/html')
+  return [...doc.querySelectorAll('.result:not(.result--ad)')].slice(0, 8).flatMap((el) => {
+    const link = el.querySelector('.result__a') as HTMLAnchorElement | null
+    let url = link?.getAttribute('href') || ''
+    const m = url.match(/uddg=([^&]+)/)
+    if (m) url = decodeURIComponent(m[1])
+    if (url.startsWith('//')) url = 'https:' + url
+    if (!/^https?:/.test(url)) return []
+    return [{ url, title: link?.textContent?.trim() || url, host: hostOf(url), snippet: el.querySelector('.result__snippet')?.textContent?.trim() || '' }]
+  })
+}
+
+async function searchBing(q: string) {
+  const r = await http({ url: `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=${settings.lang}`, headers: { 'User-Agent': UA } })
+  const doc = new DOMParser().parseFromString(r.body, 'text/html')
+  return [...doc.querySelectorAll('li.b_algo')].slice(0, 8).flatMap((el) => {
+    const link = el.querySelector('h2 a') as HTMLAnchorElement | null
+    const url = link?.getAttribute('href') || ''
+    if (!/^https?:/.test(url)) return []
+    return [{ url, title: link?.textContent?.trim() || url, host: hostOf(url), snippet: el.querySelector('.b_caption p, p')?.textContent?.trim() || '' }]
+  })
+}
+
 
 const tools: Tool[] = [
   {
@@ -65,36 +96,40 @@ const tools: Tool[] = [
   {
     def: {
       name: 'web_search',
-      description: 'Search the web. Returns top results with snippets. Set open=true to also show the search in the user\'s browser.',
+      description:
+        'Search the web for current facts, news, prices, docs, people, places. Returns numbered results with title, link and snippet; the user sees the sites as icons. For factual questions read the 1-2 best results with read_url before answering. Set open=true only if the user wants to see the search in their browser.',
       parameters: { type: 'object', properties: { query: { type: 'string' }, open: { type: 'boolean' } }, required: ['query'] },
     },
-    run: async (a) => {
+    run: async (a, ctx) => {
       if (a.open) await openUrl(`https://www.google.com/search?q=${encodeURIComponent(a.query)}`)
-      try {
-        const r = await http({ url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(a.query)}`, headers: { 'User-Agent': 'Mozilla/5.0' } })
-        const doc = new DOMParser().parseFromString(r.body, 'text/html')
-        const items = [...doc.querySelectorAll('.result')].slice(0, 6).map((el) => {
-          const link = el.querySelector('.result__a') as HTMLAnchorElement | null
-          let href = link?.getAttribute('href') || ''
-          const m = href.match(/uddg=([^&]+)/)
-          if (m) href = decodeURIComponent(m[1])
-          return `- ${link?.textContent?.trim()} | ${href}\n  ${el.querySelector('.result__snippet')?.textContent?.trim() || ''}`
-        })
-        return items.length ? items.join('\n') : 'no results'
-      } catch (e) {
-        return a.open ? 'opened in browser' : `search failed: ${e}`
+      let results: (Source & { snippet: string })[] = []
+      let err = ''
+      for (const engine of [searchDuck, searchBing]) {
+        try {
+          results = await engine(a.query)
+          if (results.length) break
+        } catch (e) {
+          err = String(e)
+        }
       }
+      if (!results.length) return a.open ? 'opened in browser' : `no results${err ? ' (' + err + ')' : ''}`
+      ctx.addSources(results.slice(0, 6).map(({ url, title, host }) => ({ url, title, host })))
+      return results.map((r, i) => `[${i + 1}] ${r.title} | ${r.url}\n    ${r.snippet}`).join('\n')
     },
   },
   {
     def: {
       name: 'read_url',
-      description: 'Read the text of a web page.',
+      description: 'Read the main text of a web page (article, docs, product page).',
       parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
     },
-    run: async (a) => {
-      const r = await http({ url: a.url, headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 20000 })
-      return r.status >= 400 ? `HTTP ${r.status}` : stripHtml(r.body)
+    run: async (a, ctx) => {
+      const r = await http({ url: a.url, headers: { 'User-Agent': UA, 'Accept-Language': settings.lang === 'en' ? 'en' : 'ru,en;q=0.8' }, timeout: 20000 })
+      if (r.status >= 400) return `HTTP ${r.status}`
+      const doc = new DOMParser().parseFromString(r.body, 'text/html')
+      const title = doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || doc.title || hostOf(a.url)
+      ctx.addSources([{ url: a.url, title: title.trim().slice(0, 120), host: hostOf(a.url) }])
+      return `${title}\n\n${pageText(doc)}`
     },
   },
   {
@@ -342,6 +377,7 @@ const tools: Tool[] = [
 ]
 
 tools.push(...codeTools.map((c) => ({ def: c.def, when: codeAvailable, run: c.run })))
+tools.push(...moreTools)
 
 async function canSee() {
   const p = provider()

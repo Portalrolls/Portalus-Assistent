@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Square icon button. The name shows on hover after a short delay, so no button is a mystery.
-import { ref, type Component } from 'vue'
+import { ref, nextTick, type Component } from 'vue'
 
 const props = withDefaults(defineProps<{ icon: Component; label: string; size?: number; active?: boolean; danger?: boolean; disabled?: boolean; tip?: 'top' | 'bottom' | 'right' | 'none'; filled?: boolean; weight?: 'regular' | 'fill' | 'bold' }>(), {
   size: 32,
@@ -8,9 +8,37 @@ const props = withDefaults(defineProps<{ icon: Component; label: string; size?: 
 })
 defineEmits<{ click: [MouseEvent] }>()
 const hover = ref(false)
+const btn = ref<HTMLButtonElement>()
+const tipEl = ref<HTMLElement>()
+const pos = ref({ x: 0, y: 0 })
 let timer = 0
+// The tooltip lives in <body> so the island's clip and stacking never hide it.
+async function place() {
+  const b = btn.value?.getBoundingClientRect()
+  if (!b) return
+  hover.value = true
+  await nextTick()
+  const t = tipEl.value?.getBoundingClientRect()
+  const w = t?.width || 0
+  const h = t?.height || 0
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  let x: number
+  let y: number
+  if (props.tip === 'right') {
+    x = b.right + 8
+    y = b.top + b.height / 2 - h / 2
+    if (x + w > vw - 4) x = b.left - 8 - w
+  } else {
+    x = b.left + b.width / 2 - w / 2
+    y = props.tip === 'top' ? b.top - 6 - h : b.bottom + 6
+    if (y + h > vh - 4) y = b.top - 6 - h
+    if (y < 4) y = b.bottom + 6
+  }
+  pos.value = { x: Math.max(4, Math.min(x, vw - w - 4)), y: Math.max(4, Math.min(y, vh - h - 4)) }
+}
 function enter() {
-  timer = window.setTimeout(() => (hover.value = true), 380)
+  timer = window.setTimeout(place, 380)
 }
 function leave() {
   clearTimeout(timer)
@@ -20,6 +48,7 @@ function leave() {
 
 <template>
   <button
+    ref="btn"
     class="ib"
     :class="{ active: props.active, danger: props.danger, filled: props.filled }"
     :style="{ width: props.size + 'px', height: props.size + 'px' }"
@@ -30,7 +59,9 @@ function leave() {
     @click="(e) => { leave(); $emit('click', e) }"
   >
     <component :is="props.icon" :size="Math.round(props.size * 0.54)" :weight="props.weight || (props.active || props.filled ? 'fill' : 'regular')" />
-    <span v-if="props.tip !== 'none'" class="tip" :class="[props.tip, { show: hover }]" role="tooltip">{{ props.label }}</span>
+    <Teleport v-if="props.tip !== 'none' && hover" to="body">
+      <span ref="tipEl" class="tip" role="tooltip" :style="{ left: pos.x + 'px', top: pos.y + 'px' }">{{ props.label }}</span>
+    </Teleport>
   </button>
 </template>
 
@@ -65,41 +96,24 @@ function leave() {
   color: var(--bad);
 }
 .tip {
-  position: absolute;
-  left: 50%;
-  z-index: 50;
+  position: fixed;
+  z-index: 2147483000;
   padding: 4px 8px;
   border-radius: 7px;
   background: var(--ink);
   color: var(--surface);
-  font-size: 11.5px;
-  font-weight: 500;
+  font: 500 11.5px/1.3 var(--font);
   white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 2px);
-  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  animation: tip-in var(--t-fast) var(--ease) both;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
 }
 [data-tone='light'] .tip {
   color: #fff;
 }
-.tip.bottom {
-  top: calc(100% + 6px);
-}
-.tip.top {
-  bottom: calc(100% + 6px);
-}
-.tip.right {
-  left: calc(100% + 8px);
-  top: 50%;
-  transform: translate(-2px, -50%);
-}
-.tip.right.show {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
-.tip.show:not(.right) {
-  opacity: 1;
-  transform: translate(-50%, 0);
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
 }
 </style>

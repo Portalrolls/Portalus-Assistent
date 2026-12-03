@@ -129,6 +129,7 @@ function preview() {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0 14px 16px;
   display: flex;
   flex-direction: column;

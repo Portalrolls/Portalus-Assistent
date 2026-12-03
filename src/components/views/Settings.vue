@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Everything configurable, grouped. Changes apply instantly and persist locally.
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { Keyboard, Code, Power, X, Play, Plus, Check } from '../../lib/icons'
+import { Keyboard, Code, Power, X, Play, Plus, Check, Bell, Mic, Palette, Robot, Settings, Stack, Terminal } from '../../lib/icons'
 import Toggle from '../ui/Toggle.vue'
 import Segmented from '../ui/Segmented.vue'
 import IconButton from '../ui/IconButton.vue'
@@ -127,7 +127,7 @@ watch(
 <template>
   <div class="settings">
     <section class="tile group">
-      <h3 class="section-title">{{ t('general') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #8e8e93"><Settings :size="13" weight="fill" /></span>{{ t('general') }}</h3>
       <div class="row line">
         <span class="grow">{{ t('language') }}</span>
         <Segmented v-model="settings.lang" :options="[{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]" />
@@ -160,7 +160,7 @@ watch(
     </section>
 
     <section class="tile group">
-      <h3 class="section-title">{{ t('appearance') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #bf5af2"><Palette :size="13" weight="fill" /></span>{{ t('appearance') }}</h3>
       <div class="row line">
         <span class="grow">{{ t('theme') }}</span>
         <Segmented v-model="settings.theme" :options="[{ value: 'black', label: t('black') }, { value: 'white', label: t('white') }, { value: 'color', label: t('colored') }]" />
@@ -195,7 +195,7 @@ watch(
     </section>
 
     <section class="tile group">
-      <h3 class="section-title">{{ t('islandSection') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #0a84ff"><Stack :size="13" weight="fill" /></span>{{ t('islandSection') }}</h3>
       <Toggle v-if="!isMobile()" v-model="settings.attach" :label="t('attachTop')" :hint="t('attachTopHint')" />
       <Toggle v-model="settings.outline" :label="t('outline')" />
       <div class="row line">
@@ -221,7 +221,7 @@ watch(
     </section>
 
     <section class="tile group">
-      <h3 class="section-title">{{ t('activitiesSection') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #ff453a"><Bell :size="13" weight="fill" /></span>{{ t('activitiesSection') }}</h3>
       <p class="muted small sub">{{ t('activitiesHint') }}</p>
       <div class="acts">
         <Toggle v-for="a in activityRows" :key="a.key" v-model="settings.activities[a.key]" :label="a.label" />
@@ -229,7 +229,7 @@ watch(
     </section>
 
     <section class="tile group">
-      <h3 class="section-title">{{ t('voice') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #30d158"><Mic :size="13" weight="fill" /></span>{{ t('voice') }}</h3>
       <div class="row line">
         <span class="grow col">
           {{ t('voiceEngine') }}
@@ -268,7 +268,7 @@ watch(
     </section>
 
     <section class="tile group">
-      <h3 class="section-title">{{ t('agent') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #5e5ce6"><Robot :size="13" weight="fill" /></span>{{ t('agent') }}</h3>
       <div class="row line">
         <span class="grow">{{ t('address') }}</span>
         <Segmented v-model="settings.address" :options="[{ value: 'ty', label: t('addressTy') }, { value: 'vy', label: t('addressVy') }]" />
@@ -290,7 +290,7 @@ watch(
     </section>
 
     <section v-if="codeAvailable()" class="tile group">
-      <h3 class="section-title">{{ t('codeSection') }}</h3>
+      <h3 class="section-title"><span class="sq" style="--c: #636366"><Terminal :size="13" weight="fill" /></span>{{ t('codeSection') }}</h3>
       <div class="row line">
         <div class="grow ws">
           <div>{{ t('project') }}</div>

@@ -172,6 +172,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   width: 720px;
   max-height: calc(100vh - 80px);
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 14px;
   border-radius: 26px;
   background: var(--island-fill);

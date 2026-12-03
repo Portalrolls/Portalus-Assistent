@@ -170,6 +170,7 @@ const minutes = computed(() => Math.round(stats.seconds / 60))
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   margin: 2px -6px 0;
   padding: 0 6px;
   animation: in var(--t-mid) var(--ease);

@@ -4,6 +4,7 @@ pub mod apps;
 pub mod backdrop;
 mod events;
 pub mod code;
+pub mod extra;
 pub mod input;
 pub mod island;
 pub mod media;
