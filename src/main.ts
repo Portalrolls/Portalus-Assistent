@@ -8,7 +8,6 @@ import { startClock } from './lib/timers'
 import { refreshWeather } from './lib/weather'
 import { startDevices, setDevicesPaused } from './lib/devices'
 import { startSystemEvents } from './lib/events'
-import { startFx } from './lib/fx'
 import { startDesktopLink, startMobileLink } from './lib/phone'
 import { applyShortcut } from './lib/shortcut'
 import { startWake, stopWake, speak } from './lib/voice'
@@ -38,13 +37,6 @@ function noBrowser() {
 
 async function boot() {
   noBrowser()
-  // The desktop weather window only needs its canvas.
-  if (new URLSearchParams(location.search).has('fx')) {
-    await detectPlatform()
-    const Fx = (await import('./components/FxLayer.vue')).default
-    createApp(Fx).mount('#app')
-    return
-  }
   applyTheme()
   await detectPlatform()
   document.documentElement.dataset.platform = platform()
@@ -57,7 +49,6 @@ async function boot() {
   setInterval(() => refreshWeather(), 30 * 60_000)
 
   if (isWindows()) {
-    startFx()
     startSystemEvents()
     startDesktopLink()
     applyShortcut()

@@ -32,13 +32,13 @@ struct Frame {
 
 #[derive(Default)]
 pub struct Backdrop {
+    pub running: Arc<AtomicBool>,
     region: Arc<Mutex<Option<Region>>>,
     interval: Arc<AtomicU64>,
-    running: Arc<AtomicBool>,
     kick: Arc<AtomicBool>,
 }
 
-fn exclude(win: &WebviewWindow, on: bool) {
+pub fn exclude(win: &WebviewWindow, on: bool) {
     if let Ok(h) = win.hwnd() {
         unsafe {
             let _ = SetWindowDisplayAffinity(HWND(h.0), if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });

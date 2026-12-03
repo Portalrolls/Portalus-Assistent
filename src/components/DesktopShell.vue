@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Windows: a transparent always-on-top layer. Only the island (and the image picker) take the mouse.
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { X } from '@lucide/vue'
+import { X } from '../lib/icons'
 import Island from './island/Island.vue'
 import ImageGrid from './views/ImageGrid.vue'
 import IconButton from './ui/IconButton.vue'
@@ -12,7 +12,6 @@ import { on, tryCall } from '../lib/bridge'
 import { pushActivity } from '../lib/activity'
 import { t } from '../lib/i18n'
 import { startGlass } from '../lib/glass'
-import { fullscreenNow } from '../lib/fx'
 
 const island = ref<InstanceType<typeof Island>>()
 const pickerEl = ref<HTMLElement>()
@@ -64,7 +63,7 @@ onMounted(async () => {
       else visible.value = !visible.value
     }),
     await on<Tab>('island-open', (tab) => open('panel', tab)),
-    await on<boolean>('fullscreen', (full) => (fullscreen.value = fullscreenNow.value = full)),
+    await on<boolean>('fullscreen', (full) => (fullscreen.value = full)),
     await on<{ state: string; name: string; path?: string }>('download', (d) => {
       pushActivity({
         id: 'dl-' + d.name,

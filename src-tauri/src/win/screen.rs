@@ -48,13 +48,16 @@ pub struct Shot {
 
 #[tauri::command]
 pub async fn screenshot(app: AppHandle, save: Option<bool>, hide: Option<bool>) -> Result<Shot, String> {
+    // The island is kept out of the picture with display affinity instead of hide/show: hiding a
+    // click-through window and showing it again can leave it catching the mouse.
     let win = app.get_webview_window(super::island::LABEL);
     let hide = hide.unwrap_or(true);
-    if hide {
+    let glass = app.state::<super::backdrop::Backdrop>().running.load(std::sync::atomic::Ordering::Relaxed);
+    if hide && !glass {
         if let Some(w) = &win {
-            let _ = w.hide();
+            super::backdrop::exclude(w, true);
         }
-        tokio::time::sleep(Duration::from_millis(140)).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
     }
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<Shot, String> {
         let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
@@ -84,13 +87,16 @@ pub async fn screenshot(app: AppHandle, save: Option<bool>, hide: Option<bool>) 
         })
     })
     .await
-    .map_err(|e| e.to_string())?;
-    if hide {
+    .map_err(|e| e.to_string());
+    if hide && !glass {
         if let Some(w) = &win {
-            let _ = w.show();
+            super::backdrop::exclude(w, false);
         }
     }
-    result
+    if let Some(w) = &win {
+        super::island::resync(&app, w);
+    }
+    result?
 }
 
 #[tauri::command]

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Task manager: CPU, GPU, RAM, network graphs plus processes and windows.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { X, ArrowUpRight, RefreshCw } from '@lucide/vue'
+import { X, ArrowUpRight, RefreshCw } from '../../lib/icons'
 import Sparkline from '../ui/Sparkline.vue'
 import Segmented from '../ui/Segmented.vue'
 import IconButton from '../ui/IconButton.vue'

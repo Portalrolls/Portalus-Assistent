@@ -127,9 +127,19 @@ pub fn run() {
             #[cfg(windows)]
             win::backdrop::backdrop_set,
             #[cfg(windows)]
-            win::fx::fx_show,
+            win::code::fs_list,
             #[cfg(windows)]
-            win::fx::fx_scene,
+            win::code::fs_read,
+            #[cfg(windows)]
+            win::code::fs_write,
+            #[cfg(windows)]
+            win::code::fs_search,
+            #[cfg(windows)]
+            win::code::shell_run,
+            #[cfg(windows)]
+            win::code::shell_kill,
+            #[cfg(windows)]
+            win::island::agent_busy,
             #[cfg(windows)]
             win::stt::stt_status,
             #[cfg(windows)]

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The pill itself: mascot on the left, the most important thing in the middle, a small status on the right.
 import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
-import { Phone, PhoneOff, Reply, X, Send, Square, AlarmClockOff, FolderOpen, Mic, Pause, Play } from '@lucide/vue'
+import { Phone, PhoneOff, Reply, X, Send, Square, AlarmClockOff, FolderOpen, Mic, Pause, Play, Video } from '../../lib/icons'
 import Mascot from './Mascot.vue'
 import Equalizer from '../ui/Equalizer.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
@@ -59,6 +59,7 @@ async function openPath() {
   if (p && isWindows()) await call('open_path', { path: p, reveal: true }).catch(() => {})
 }
 
+const pcCallTime = computed(() => (devices.callSince ? formatDuration(Math.max(0, now.value - devices.callSince) / 1000) : ''))
 const playing = computed(() => settings.activities.music && track.available && !!track.title)
 </script>
 
@@ -152,7 +153,7 @@ const playing = computed(() => settings.activities.music && track.available && !
     <template v-else-if="a && a.data?.icon">
       <button class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="22" /></button>
       <span class="grow label ellipsis">{{ a.title }}<span v-if="a.detail" class="muted"> · {{ a.detail }}</span></span>
-      <span :key="a.createdAt" class="sys-ic" :class="a.state"><component :is="a.data.icon" :size="15" :stroke-width="2.2" /></span>
+      <span :key="a.createdAt" class="sys-ic" :class="a.state"><component :is="a.data.icon" :size="15" weight="fill" /></span>
     </template>
 
     <!-- everything else: downloads, files, screenshots, agent, model pulls, greeting -->
@@ -178,9 +179,12 @@ const playing = computed(() => settings.activities.music && track.available && !
         </template>
         <SlotView v-else-if="settings.centerSlot !== 'none'" :kind="settings.centerSlot" :now="now" main />
       </div>
+      <span v-if="devices.call && settings.activities.calls" class="edge-call" :title="devices.call">
+        <Phone :size="13" weight="fill" /><span class="tabular">{{ pcCallTime }}</span>
+      </span>
       <template v-if="settings.activities.privacy">
-        <span v-if="devices.mic" class="privacy mic" :title="t('micInUse')"><Mic :size="11" /></span>
-        <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse')" />
+        <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse') + (devices.cameraApp ? ' · ' + devices.cameraApp : '')"><Video :size="11" weight="fill" /></span>
+        <span v-else-if="devices.mic && !devices.call" class="privacy mic" :title="t('micInUse') + (devices.micApp ? ' · ' + devices.micApp : '')"><Mic :size="11" weight="fill" /></span>
       </template>
       <Equalizer v-if="playing" :playing="track.playing" :color="accent || undefined" :height="14" />
       <span v-else-if="settings.rightSlot !== 'none'" class="slot" @click="emit('body')">
@@ -361,9 +365,20 @@ const playing = computed(() => settings.activities.music && track.available && !
   flex: none;
 }
 .privacy.cam {
-  width: 8px;
-  height: 8px;
   background: var(--ok);
+}
+.edge-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border-radius: 10px;
+  background: var(--ok);
+  color: #04150b;
+  font-size: 11.5px;
+  font-weight: 600;
+  flex: none;
 }
 .wave {
   display: flex;

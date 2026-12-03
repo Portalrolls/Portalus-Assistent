@@ -218,26 +218,87 @@ pub fn sys_focus_window(hwnd: isize) -> bool {
 pub struct Devices {
     mic_in_use: bool,
     camera_in_use: bool,
+    /// Short name of the app holding the mic/camera ("chrome", "Telegram"), empty when unknown.
+    mic_app: String,
+    camera_app: String,
+    /// A call in progress: a call app or a browser tab with a call service holds the mic.
+    call: String,
     caps_lock: bool,
     layout: String,
 }
 
 /// Mic/camera usage from the CapabilityAccessManager consent store (what Windows uses for its own tray icon).
-fn in_use(kind: &str) -> bool {
+/// Returns the app that holds it, skipping Portalus itself (wake word, dictation).
+fn in_use(kind: &str) -> Option<String> {
     let root = format!("Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\{kind}");
-    reg_any_active(&root) || reg_any_active(&format!("{root}\\NonPackaged"))
+    let me = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).unwrap_or_default();
+    let mut apps = reg_active(&format!("{root}\\NonPackaged"));
+    apps.extend(reg_active(&root));
+    let names: Vec<String> = apps.iter().map(|k| app_name(k)).collect();
+    if names.is_empty() {
+        return None;
+    }
+    names.iter().find(|n| n.to_lowercase() != me).cloned().or_else(|| if me.is_empty() { names.first().cloned() } else { None })
 }
 
-fn reg_any_active(path: &str) -> bool {
+/// "C:#Program Files#Google#Chrome#Application#chrome.exe" -> "chrome"; "Microsoft.WindowsCamera_8wek..." -> "WindowsCamera".
+fn app_name(key: &str) -> String {
+    let last = key.rsplit('#').next().unwrap_or(key);
+    let last = last.strip_suffix(".exe").or_else(|| last.strip_suffix(".EXE")).unwrap_or(last);
+    let pkg = last.split('_').next().unwrap_or(last);
+    pkg.rsplit('.').next().unwrap_or(pkg).to_string()
+}
+
+const BROWSERS: [&str; 8] = ["chrome", "msedge", "firefox", "opera", "brave", "browser", "vivaldi", "arc"];
+const CALLS: [(&str, &str); 10] = [
+    ("meet.google", "Google Meet"),
+    ("google meet", "Google Meet"),
+    ("meet -", "Google Meet"),
+    ("zoom", "Zoom"),
+    ("discord", "Discord"),
+    ("telegram", "Telegram"),
+    ("teams", "Teams"),
+    ("jitsi", "Jitsi"),
+    ("whatsapp", "WhatsApp"),
+    ("звонок", "VK"),
+];
+
+fn call_for(app: &str) -> String {
+    let lower = app.to_lowercase();
+    for (needle, name) in CALLS.iter() {
+        if lower.contains(needle) {
+            return name.to_string();
+        }
+    }
+    if !BROWSERS.iter().any(|b| lower == *b) {
+        return String::new();
+    }
+    // Browser holds the mic: look for a call service in visible window titles (the active tab's title).
+    let mut found: Vec<(HWND, String, u32)> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut found as *mut _ as isize));
+    }
+    for (_, title, _) in found {
+        let t = title.to_lowercase();
+        for (needle, name) in CALLS.iter() {
+            if t.contains(needle) {
+                return name.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn reg_active(path: &str) -> Vec<String> {
     use windows::Win32::System::Registry::*;
+    let mut out = Vec::new();
     unsafe {
         let mut key = HKEY::default();
         let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(wide.as_ptr()), Some(0), KEY_READ, &mut key).is_err() {
-            return false;
+            return out;
         }
         let mut index = 0;
-        let mut active = false;
         loop {
             let mut name = [0u16; 512];
             let mut len = name.len() as u32;
@@ -262,13 +323,12 @@ fn reg_any_active(path: &str) -> bool {
                 Some(&mut size),
             );
             if r.is_ok() && stop == 0 {
-                active = true;
-                break;
+                out.push(sub);
             }
         }
         let _ = RegCloseKey(key);
-        active
     }
+    out
 }
 
 #[tauri::command]
@@ -292,5 +352,16 @@ pub fn sys_devices() -> Devices {
         }
         .to_string()
     };
-    Devices { mic_in_use: in_use("microphone"), camera_in_use: in_use("webcam"), caps_lock: caps, layout }
+    let mic = in_use("microphone");
+    let cam = in_use("webcam");
+    let call = mic.as_deref().map(call_for).unwrap_or_default();
+    Devices {
+        mic_in_use: mic.is_some(),
+        camera_in_use: cam.is_some(),
+        mic_app: mic.unwrap_or_default(),
+        camera_app: cam.unwrap_or_default(),
+        call,
+        caps_lock: caps,
+        layout: layout.into(),
+    }
 }

@@ -1,7 +1,7 @@
 // Small system events the island reacts to: Caps/Num Lock, keyboard layout, clipboard, power.
 // Each one can be switched off in Settings → Activities.
 import { markRaw } from 'vue'
-import { ArrowBigUpDash, Hash, Languages, Copy, BatteryCharging, Battery, BatteryLow } from '@lucide/vue'
+import { ArrowBigUpDash, Hash, Languages, Copy, BatteryCharging, Battery, BatteryLow } from './icons'
 import { on, isWindows } from './bridge'
 import { pushActivity } from './activity'
 import { settings, type ActivityKey } from './settings'

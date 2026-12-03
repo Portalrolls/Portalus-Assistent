@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Phone link. Desktop shows the QR code; the phone scans it. Either side can disconnect.
 import { onMounted, ref } from 'vue'
-import { Smartphone, Monitor, LinkOff, Upload, FolderOpen, ScanLine, ArrowDownLeft, ArrowUpRight } from '@lucide/vue'
+import { Smartphone, Monitor, LinkOff, Upload, FolderOpen, ScanLine, ArrowDownLeft, ArrowUpRight } from '../../lib/icons'
 import StatusIcon from '../ui/StatusIcon.vue'
 import { link, showPairing, unpairDesktop, sendFilesToPhone, scanAndPair, unpairMobile, sendFileFromPhone } from '../../lib/phone'
 import { isWindows, isMobile, call } from '../../lib/bridge'
@@ -26,7 +26,7 @@ function openFolder() {
     <section class="tile pair">
       <template v-if="link.paired">
         <div class="linked">
-          <component :is="isMobile() ? Monitor : Smartphone" :size="30" :stroke-width="1.6" />
+          <component :is="isMobile() ? Monitor : Smartphone" :size="30" weight="light" />
           <div class="grow">
             <div class="strong">{{ link.device }}</div>
             <div class="muted small"><span class="dot" />{{ t('connected') }}</div>
@@ -61,7 +61,7 @@ function openFolder() {
 
       <template v-else>
         <div class="scan">
-          <ScanLine :size="40" :stroke-width="1.4" />
+          <ScanLine :size="40" weight="light" />
           <div class="strong">{{ t('scanTitle') }}</div>
           <p class="muted small">{{ t('scanHint') }}</p>
           <button class="btn primary" :disabled="link.busy" @click="scanAndPair"><ScanLine :size="15" />{{ t('scanQr') }}</button>

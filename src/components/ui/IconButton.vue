@@ -2,7 +2,7 @@
 // Square icon button. The name shows on hover after a short delay, so no button is a mystery.
 import { ref, type Component } from 'vue'
 
-const props = withDefaults(defineProps<{ icon: Component; label: string; size?: number; active?: boolean; danger?: boolean; disabled?: boolean; tip?: 'top' | 'bottom' | 'right' | 'none'; filled?: boolean }>(), {
+const props = withDefaults(defineProps<{ icon: Component; label: string; size?: number; active?: boolean; danger?: boolean; disabled?: boolean; tip?: 'top' | 'bottom' | 'right' | 'none'; filled?: boolean; weight?: 'regular' | 'fill' | 'bold' }>(), {
   size: 32,
   tip: 'bottom',
 })
@@ -29,7 +29,7 @@ function leave() {
     @mouseleave="leave"
     @click="(e) => { leave(); $emit('click', e) }"
   >
-    <component :is="props.icon" :size="Math.round(props.size * 0.5)" :stroke-width="1.9" />
+    <component :is="props.icon" :size="Math.round(props.size * 0.54)" :weight="props.weight || (props.active || props.filled ? 'fill' : 'regular')" />
     <span v-if="props.tip !== 'none'" class="tip" :class="[props.tip, { show: hover }]" role="tooltip">{{ props.label }}</span>
   </button>
 </template>
@@ -95,6 +95,7 @@ function leave() {
   transform: translate(-2px, -50%);
 }
 .tip.right.show {
+  opacity: 1;
   transform: translate(0, -50%);
 }
 .tip.show:not(.right) {

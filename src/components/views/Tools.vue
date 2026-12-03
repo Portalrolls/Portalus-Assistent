@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Timers, stopwatch, alarms, screenshot and screen recording.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Play, Pause, X, RotateCcw, Flag, Camera, Video, Plus, Trash2 } from '@lucide/vue'
+import { Play, Pause, X, RotateCcw, Flag, Camera, Video, Plus, Trash2 } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Ring from '../ui/Ring.vue'
 import { clock, addTimer, cancelTimer, togglePause, addAlarm, removeAlarm, saveAlarms } from '../../lib/timers'

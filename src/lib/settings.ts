@@ -6,7 +6,6 @@ export type Motion = 'full' | 'reduced'
 export type Size = 's' | 'm' | 'l'
 export type Lang = 'ru' | 'en'
 export type Slot = 'none' | 'clock' | 'date' | 'weather' | 'cpu'
-export type FxMode = 'off' | 'snow' | 'rain' | 'hail' | 'weather'
 export type ActivityKey = 'caps' | 'numlock' | 'layout' | 'clipboard' | 'power' | 'battery' | 'headphones' | 'privacy' | 'downloads' | 'screenshots' | 'phone' | 'calls' | 'timers' | 'music' | 'volume'
 
 export interface ProviderConfig {
@@ -41,7 +40,7 @@ const defaults = {
   surface: '#2b4c7e',
   motion: (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full') as Motion,
   size: 'm' as Size,
-  autostart: true,
+  autostart: false,
   background: true,
   greeting: true,
   hideFullscreen: true,
@@ -57,7 +56,10 @@ const defaults = {
   voiceRate: 1,
   speakReplies: true,
   wakeWord: false,
-  agentControl: true,
+  agentControl: false,
+  // coding agent: the project folder it works in and whether it may act without asking
+  workspace: '',
+  autoApprove: false,
   imageModel: 'flux',
   imageCount: 4,
   city: '',
@@ -96,11 +98,7 @@ const defaults = {
     music: true,
     volume: false,
   } as Record<ActivityKey, boolean>,
-  // desktop weather
-  fx: 'off' as FxMode,
-  fxAmount: 0.5,
-  fxPile: true,
-  fxWind: 0.2,
+  schema: 2,
 }
 
 export type Settings = typeof defaults
@@ -112,6 +110,12 @@ function load(): Settings {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const v = JSON.parse(raw)
+      // v1 stored autostart and mouse control as on; both are now opt-in.
+      if (v.schema !== 2) Object.assign(v, { schema: 2, autostart: false, agentControl: false })
+      // Removed options fall back to their defaults.
+      if (v.material === 'neu') v.material = 'matte'
+      v.speed = 1
+      v.eyesFollow = true
       return { ...defaults, ...v, activities: { ...defaults.activities, ...(v.activities || {}) } }
     }
   } catch {
@@ -161,6 +165,8 @@ export function applyTheme() {
   root.dataset.tone = light ? 'light' : 'dark'
   root.style.setProperty('--surface-rgb', `${r} ${g} ${b}`)
   root.style.setProperty('--surface', surface)
+  // Black reads as a notch when compact; the open panel is one step lighter so it sits like a system flyout.
+  root.style.setProperty('--panel-fill', s.theme === 'black' && s.material === 'matte' ? '#161618' : 'var(--island-fill)')
   // The accent must stay visible on the surface: swap near-white for ink on light islands and vice versa.
   let accent = s.accent
   if (Math.abs(luminance(accent) - luminance(surface)) < 0.25) accent = light ? '#111114' : '#f2f2f2'
