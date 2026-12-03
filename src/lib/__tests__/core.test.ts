@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ru, en } from '../locales'
 import { plural, formatBytes } from '../i18n'
 import { md as renderMarkdown } from '../markdown'
+import { settings } from '../settings'
 
 describe('locales', () => {
   it('english mirrors every russian key', () => {
@@ -12,6 +13,7 @@ describe('locales', () => {
 
 describe('i18n helpers', () => {
   it('russian plural forms', () => {
+    settings.lang = 'ru'
     const f: [string, string, string] = ['минута', 'минуты', 'минут']
     expect(plural(1, f)).toBe('минута')
     expect(plural(3, f)).toBe('минуты')
