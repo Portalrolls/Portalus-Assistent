@@ -5,6 +5,7 @@ import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw, Cloud
 import IconButton from '../ui/IconButton.vue'
 import Segmented from '../ui/Segmented.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
+import ProviderIcon from '../ui/ProviderIcon.vue'
 import { settings, PROVIDERS, provider } from '../../lib/settings'
 import { secretGet, secretSet, openUrl } from '../../lib/bridge'
 import { forgetKey, chat } from '../../lib/ai/llm'
@@ -69,7 +70,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
       <h3 class="section-title"><span class="sq" style="--c: #0a84ff"><Cloud :size="13" weight="fill" /></span>{{ t('provider') }}</h3>
       <div class="providers">
         <button v-for="p in PROVIDERS" :key="p.id" class="prov" :class="{ on: settings.provider === p.id }" @click="settings.provider = p.id">
-          <span class="ellipsis">{{ p.name }}</span>
+          <span class="name"><ProviderIcon :id="p.id" :size="14" /><span class="ellipsis">{{ p.name }}</span></span>
           <span class="tag">{{ !p.needsKey ? (p.id === 'ollama' ? t('local') : t('noKey')) : t('apiKey') }}</span>
         </button>
       </div>
@@ -113,7 +114,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
       <div class="catalog">
         <div v-for="m in CATALOG" :key="m.name" class="model">
           <div class="grow">
-            <div class="strong">{{ m.name }}</div>
+            <div class="strong row"><ProviderIcon id="ollama" :size="14" /><span class="ellipsis">{{ m.name }}</span></div>
             <div class="muted small">{{ formatBytes(m.size) }} · {{ t('note_' + m.note as any) }}</div>
             <div v-if="ollama.pulls[m.name]" class="bar">
               <i :style="{ width: (ollama.pulls[m.name].total ? (ollama.pulls[m.name].done / ollama.pulls[m.name].total) * 100 : 2) + '%' }" />
@@ -133,7 +134,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
         </div>
         <div v-for="m in ollama.installed.filter((x) => !CATALOG.some((c) => c.name === x.name))" :key="m.name" class="model">
           <div class="grow">
-            <div class="strong">{{ m.name }}</div>
+            <div class="strong row"><ProviderIcon id="ollama" :size="14" /><span class="ellipsis">{{ m.name }}</span></div>
             <div class="muted small">{{ formatBytes(m.size) }}</div>
           </div>
           <button class="btn" @click="useLocal(m.name)">{{ t('use') }}</button>
@@ -196,10 +197,17 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
   border-color: var(--ink);
   background: var(--raised-2);
 }
-.prov span:first-child {
+.prov .name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
   font-weight: 500;
   font-size: 12.5px;
+}
+.prov .name svg {
+  flex: none;
+  opacity: 0.85;
 }
 .tag {
   font-size: 10.5px;
@@ -251,6 +259,11 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
 }
 .strong {
   font-weight: 500;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .bar {
   height: 4px;

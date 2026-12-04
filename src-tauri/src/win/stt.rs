@@ -43,6 +43,9 @@ struct Loaded {
     model: *mut c_void,
     lang: String,
     used: Instant,
+    /// How long the model stays in memory after the last use. Wake word keeps it warm 10 minutes;
+    /// single dictations drop it after 90 seconds.
+    keep: Duration,
 }
 
 unsafe impl Send for Loaded {}
@@ -121,7 +124,7 @@ pub async fn stt_install(app: AppHandle, lang: String) -> Result<(), String> {
     Ok(())
 }
 
-fn load(lang: &str) -> Result<Loaded, String> {
+fn load(lang: &str, keep: Duration) -> Result<Loaded, String> {
     use libloading::os::windows::{Library, LOAD_WITH_ALTERED_SEARCH_PATH};
     let (name, _) = model_url(lang);
     unsafe {
@@ -136,7 +139,7 @@ fn load(lang: &str) -> Result<Loaded, String> {
         if model.is_null() {
             return Err("model failed to load".into());
         }
-        Ok(Loaded { lib, model, lang: lang.into(), used: Instant::now() })
+        Ok(Loaded { lib, model, lang: lang.into(), used: Instant::now(), keep })
     }
 }
 
@@ -148,10 +151,12 @@ fn unload(l: Loaded) {
     }
 }
 
-/// `wav` is base64 of a 16 kHz mono 16-bit WAV (header is skipped).
+/// `wav` is base64 of a 16 kHz mono 16-bit WAV (header is skipped). `keep` is how long the
+/// model stays loaded after this call, in seconds.
 #[tauri::command]
-pub async fn stt_transcribe(app: AppHandle, wav: String, lang: String) -> Result<String, String> {
+pub async fn stt_transcribe(app: AppHandle, wav: String, lang: String, keep: Option<u64>) -> Result<String, String> {
     let bytes = base64::engine::general_purpose::STANDARD.decode(wav.split(',').next_back().unwrap_or("")).map_err(|e| e.to_string())?;
+    let keep = Duration::from_secs(keep.unwrap_or(90));
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Stt>();
         let mut slot = state.0.lock().unwrap();
@@ -159,14 +164,14 @@ pub async fn stt_transcribe(app: AppHandle, wav: String, lang: String) -> Result
             unload(slot.take().unwrap());
         }
         if slot.is_none() {
-            *slot = Some(load(&lang)?);
+            *slot = Some(load(&lang, keep)?);
             let app = app.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(15));
                 let state = app.state::<Stt>();
                 let mut slot = state.0.lock().unwrap();
                 match slot.as_ref() {
-                    Some(l) if l.used.elapsed() > Duration::from_secs(90) => {
+                    Some(l) if l.used.elapsed() > l.keep => {
                         unload(slot.take().unwrap());
                         break;
                     }
@@ -177,6 +182,7 @@ pub async fn stt_transcribe(app: AppHandle, wav: String, lang: String) -> Result
         }
         let l = slot.as_mut().unwrap();
         l.used = Instant::now();
+        l.keep = keep;
         let pcm = if bytes.len() > 44 && &bytes[0..4] == b"RIFF" { &bytes[44..] } else { &bytes[..] };
         unsafe {
             let rec_new: libloading::Symbol<RecNew> = l.lib.get(b"vosk_recognizer_new").map_err(|e| e.to_string())?;

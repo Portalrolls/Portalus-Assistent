@@ -10,7 +10,7 @@ import { startDevices, setDevicesPaused } from './lib/devices'
 import { startSystemEvents } from './lib/events'
 import { startDesktopLink, startMobileLink } from './lib/phone'
 import { applyShortcut } from './lib/shortcut'
-import { startWake, stopWake, speak } from './lib/voice'
+import { startWake, stopWake, speak, wakeActive, wakeFailed } from './lib/voice'
 import { pushActivity } from './lib/activity'
 import { react, setMood } from './lib/mascot'
 import { open, visible } from './lib/ui'
@@ -66,6 +66,13 @@ async function boot() {
         : stopWake()
     wake()
     watch(() => settings.wakeWord, wake)
+    // If the wake loop ever died on its own, bring hands-free mode back once things settle.
+    watch(wakeActive, (on) => {
+      if (on || !settings.wakeWord || wakeFailed.value) return
+      setTimeout(() => {
+        if (settings.wakeWord && !wakeActive.value && !wakeFailed.value) wake()
+      }, 8000)
+    })
     // "Run in background" off: pause polling while the island is hidden.
     watch(visible, (v) => {
       if (!settings.background) setDevicesPaused(!v)

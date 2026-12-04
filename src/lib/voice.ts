@@ -100,7 +100,9 @@ let onFrame: ((buf: Float32Array, rms: number) => void) | null = null
 async function openMic(): Promise<Mic> {
   if (mic) return mic
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
-  const ctx = new AudioContext()
+  // 16 kHz matches the recognizer and the WAV we build, so nothing is ever resampled: three
+  // times less audio math and allocation than the default 48 kHz thread.
+  const ctx = new AudioContext({ sampleRate: 16000 })
   const src = ctx.createMediaStreamSource(stream)
   const node = ctx.createScriptProcessor(4096, 1, 1)
   node.onaudioprocess = (e) => {
@@ -108,7 +110,8 @@ async function openMic(): Promise<Mic> {
     let sum = 0
     for (let i = 0; i < buf.length; i += 4) sum += buf[i] * buf[i]
     const rms = Math.sqrt(sum / (buf.length / 4))
-    onFrame?.(new Float32Array(buf), rms)
+    // getChannelData already hands out a fresh copy per event; extra copying would only add garbage.
+    onFrame?.(buf, rms)
   }
   src.connect(node)
   node.connect(ctx.destination)
@@ -126,7 +129,8 @@ function closeMic() {
   onFrame = null
 }
 
-/** Records one utterance: waits for speech, stops after a pause. Resolves with 16 kHz mono PCM. */
+/** Records one utterance: waits for speech, stops after a pause. Resolves with 16 kHz mono PCM.
+ *  Resolves null when the handler is removed (stopListening/stopWake) or the wait is over. */
 function captureUtterance(m: Mic, opts: { maxMs?: number; waitMs?: number; silenceMs?: number } = {}): Promise<Float32Array | null> {
   const rate = m.ctx.sampleRate
   const frameMs = (4096 / rate) * 1000
@@ -138,7 +142,12 @@ function captureUtterance(m: Mic, opts: { maxMs?: number; waitMs?: number; silen
   const chunks: Float32Array[] = []
   const pre: Float32Array[] = []
   return new Promise((resolve) => {
-    onFrame = (buf, rms) => {
+    const done = (v: Float32Array | null) => {
+      window.clearInterval(watch)
+      onFrame = null
+      resolve(v)
+    }
+    const handler = (buf: Float32Array, rms: number) => {
       if (speaking.value) return // do not hear ourselves
       level.value = Math.min(1, rms * 12)
       const threshold = Math.max(0.012, noise * 3)
@@ -151,8 +160,7 @@ function captureUtterance(m: Mic, opts: { maxMs?: number; waitMs?: number; silen
           started = true
           chunks.push(...pre)
         } else if (opts.waitMs && waited > opts.waitMs) {
-          onFrame = null
-          resolve(null)
+          return done(null)
         }
         return
       }
@@ -160,12 +168,19 @@ function captureUtterance(m: Mic, opts: { maxMs?: number; waitMs?: number; silen
       total += frameMs
       silent = rms < threshold * 0.7 ? silent + frameMs : 0
       if (silent > (opts.silenceMs ?? 900) || total > (opts.maxMs ?? 20000)) {
-        onFrame = null
         level.value = 0
-        if (total - silent < 300) return resolve(null)
-        resolve(downsample(chunks, rate))
+        if (total - silent < 300) return done(null)
+        done(downsample(chunks, rate))
       }
     }
+    onFrame = handler
+    // stopListening/stopWake clear onFrame; notice that and finish instead of hanging forever.
+    const watch = window.setInterval(() => {
+      if (onFrame !== handler) {
+        window.clearInterval(watch)
+        resolve(null)
+      }
+    }, 200)
   })
 }
 
@@ -249,7 +264,7 @@ export async function installOfflineStt(): Promise<void> {
   }
 }
 
-export async function transcribe(pcm: Float32Array): Promise<string> {
+export async function transcribe(pcm: Float32Array, opts: { keep?: boolean } = {}): Promise<string> {
   const data = wav(pcm)
   const p = await sttProvider()
   if (p) {
@@ -267,7 +282,9 @@ export async function transcribe(pcm: Float32Array): Promise<string> {
     return (JSON.parse(r.body).text || '').trim()
   }
   if (await offlineSttReady()) {
-    return ((await call<string>('stt_transcribe', { wav: b64(data), lang: settings.lang })) || '').trim()
+    // keep: with wake word on, the model stays warm for ten quiet minutes instead of being
+    // reloaded (a few seconds of disk and CPU) after every phrase.
+    return ((await call<string>('stt_transcribe', { wav: b64(data), lang: settings.lang, keep: opts.keep ? 600 : undefined })) || '').trim()
   }
   throw new Error(t('sttMissing'))
 }
@@ -336,6 +353,10 @@ export function endCall() {
 
 // ---------- wake word ----------
 let wakeRunning = false
+/** True while the wake loop is alive (mic open and listening for the name). */
+export const wakeActive = ref(false)
+/** Set when the loop had to give up: no recognizer, or the mic keeps failing. */
+export const wakeFailed = ref(false)
 export const awake = ref(false)
 
 /** Matches the name anywhere in a heard phrase, tolerating mishearings like "порталус". */
@@ -348,67 +369,72 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * needed. "Портал, погода" is answered at once; the bare name gets an acknowledgement and a
  * follow-up window in which the talk continues without the name, until a stop word or twelve
  * seconds of silence put Portalus back to waiting for it.
+ *
+ * Resource use: one 16 kHz audio thread while enabled, recognition only for short phrases that
+ * pass the energy gate, and the offline model kept warm only while the loop needs it. The loop
+ * repairs itself after a dead mic or a network hiccup instead of dying silently.
  */
 export async function startWake(handle: (cmd: string) => Promise<void> | void) {
   if (wakeRunning || platform() !== 'windows') return
   wakeRunning = true
+  wakeFailed.value = false
+  wakeActive.value = true
+  let m: Mic | null = null
+  let fails = 0
   try {
-    const m = await openMic()
-    let fails = 0
     while (wakeRunning && settings.wakeWord) {
-      if (callActive.value || awake.value || listening.value) {
-        await sleep(300)
-        continue
-      }
-      const pcm = await captureUtterance(m, { maxMs: 6000, silenceMs: 700 })
-      if (!pcm || pcm.length < 16000 * 0.3 || !wakeRunning) continue
-      let text = ''
       try {
-        text = await transcribe(pcm)
-        fails = 0
-      } catch (e: any) {
-        // No recognizer at all (no key, no offline model): waiting would never help.
-        if (String(e?.message || e) === t('sttMissing') || ++fails > 2) break
-        await sleep(5000)
-        continue
-      }
-      const match = text.match(wakePattern)
-      if (!match) continue
-      awake.value = true
-      heard.value = text
-      setMood('listening')
-      try {
-        const rest = text.slice((match.index || 0) + match[0].length).replace(/^[\s,.!?]+/, '').trim()
-        if (!rest && !callActive.value) await handle('') // bare name: acknowledge, then listen
-        else if (rest && !BYE.test(rest)) await handle(rest)
-        while (wakeRunning && awake.value && settings.wakeWord && !callActive.value) {
-          if (mood.value === 'idle') setMood('listening')
-          const said = await captureUtterance(m, { waitMs: 12000, maxMs: 15000, silenceMs: 1100 })
-          if (!said || !wakeRunning || !awake.value || callActive.value) break
-          let cmd = ''
-          try {
-            cmd = await transcribe(said)
-            fails = 0
-          } catch {
-            if (++fails > 2) break
-            continue
-          }
-          if (!cmd) continue
-          if (BYE.test(cmd.trim())) break
-          heard.value = cmd
-          await handle(cmd)
+        if (!m) m = await openMic()
+        if (callActive.value || awake.value || listening.value) {
+          await sleep(300)
+          continue
         }
-      } finally {
-        awake.value = false
-        heard.value = ''
-        level.value = 0
-        if (mood.value === 'listening') setMood('idle')
+        const pcm = await captureUtterance(m, { maxMs: 6000, silenceMs: 700 })
+        if (!pcm || pcm.length < 16000 * 0.3 || !wakeRunning) continue
+        const text = await transcribe(pcm, { keep: true })
+        fails = 0
+        const match = text.match(wakePattern)
+        if (!match) continue
+        awake.value = true
+        heard.value = text
+        setMood('listening')
+        try {
+          const rest = text.slice((match.index || 0) + match[0].length).replace(/^[\s,.!?]+/, '').trim()
+          if (!rest && !callActive.value) await handle('') // bare name: acknowledge, then listen
+          else if (rest && !BYE.test(rest)) await handle(rest)
+          while (wakeRunning && awake.value && settings.wakeWord && !callActive.value) {
+            if (mood.value === 'idle') setMood('listening')
+            const said = await captureUtterance(m, { waitMs: 12000, maxMs: 15000, silenceMs: 1100 })
+            if (!said || !wakeRunning || !awake.value || callActive.value) break
+            const cmd = (await transcribe(said, { keep: true })).trim()
+            if (!cmd) continue
+            if (BYE.test(cmd)) break
+            heard.value = cmd
+            await handle(cmd)
+          }
+        } finally {
+          awake.value = false
+          heard.value = ''
+          level.value = 0
+          if (mood.value === 'listening') setMood('idle')
+        }
+      } catch (e: any) {
+        // Dead mic or a failed request: release everything and come back after a pause,
+        // so one hiccup never kills hands-free mode.
+        closeMic()
+        m = null
+        const msg = String(e?.message || e)
+        if (msg === t('sttMissing') || ++fails > 5) {
+          wakeFailed.value = true
+          voiceError.value = msg
+          break
+        }
+        await sleep(5000)
       }
     }
-  } catch (e: any) {
-    voiceError.value = String(e?.message || e)
   } finally {
     wakeRunning = false
+    wakeActive.value = false
     awake.value = false
     if (!callActive.value) closeMic()
   }

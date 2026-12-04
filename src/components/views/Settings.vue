@@ -12,7 +12,7 @@ import { searchCities, refreshWeather, type CityOption } from '../../lib/weather
 import { keyName, applyShortcut } from '../../lib/shortcut'
 import { memory, forget } from '../../lib/ai/memory'
 import { clearConversation } from '../../lib/ai/agent'
-import { systemVoices, speak, offlineSttReady, installOfflineStt, sttProgress } from '../../lib/voice'
+import { systemVoices, speak, offlineSttReady, installOfflineStt, sttProgress, wakeFailed } from '../../lib/voice'
 import type { ActivityKey, Slot } from '../../lib/settings'
 import type { Key } from '../../lib/i18n'
 import { typing } from '../../lib/ui'
@@ -353,6 +353,7 @@ watch(
       <p v-if="sttError" class="error small">{{ sttError }}</p>
       <Toggle v-model="settings.speakReplies" :label="t('speakReplies')" :hint="t('speakRepliesHint')" />
       <Toggle v-if="isWindows()" v-model="settings.wakeWord" :label="t('wakeWord')" :hint="t('wakeWordHint')" />
+      <p v-if="isWindows() && wakeFailed && settings.wakeWord" class="error small">{{ t('wakeFailed') }}</p>
     </section>
 
     <section class="tile group">
