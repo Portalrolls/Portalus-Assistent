@@ -188,17 +188,28 @@ async function requestOnce(opts: {
       calls.set(i, cur)
     }
   }
-  const status = await httpStream(
-    { url: opts.url, method: 'POST', headers: opts.headers, body: opts.body, timeout: 180_000 },
-    (chunk) => {
-      raw += chunk.length < 4000 && raw.length < 4000 ? chunk : ''
-      buffer += chunk
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-      for (const l of lines) handleLine(l)
-    },
-    opts.signal,
-  )
+  const onChunk = (chunk: string) => {
+    raw += chunk.length < 4000 && raw.length < 4000 ? chunk : ''
+    buffer += chunk
+    const lines = buffer.split('\n')
+    buffer = lines.pop() || ''
+    for (const l of lines) handleLine(l)
+  }
+  // Free providers often reset the connection mid-stream. Whatever already streamed is kept as
+  // the answer; when nothing arrived the request quietly goes out again (up to three tries).
+  let status = 0
+  for (let tries = 1; ; tries++) {
+    try {
+      status = await httpStream({ url: opts.url, method: 'POST', headers: opts.headers, body: opts.body, timeout: 180_000 }, onChunk, opts.signal)
+      break
+    } catch (e: any) {
+      if (opts.signal?.aborted || e?.name === 'AbortError') throw e
+      if (result.content || calls.size) break
+      if (tries >= 3) throw new Error('provider-stream')
+      buffer = ''
+      raw = ''
+    }
+  }
   if (buffer) handleLine(buffer)
   // Some servers ignore stream=true and answer with one JSON object.
   if (!result.content && !calls.size && raw.trim().startsWith('{')) {
@@ -286,8 +297,10 @@ export async function chat(opts: {
         onReasoning: opts.onReasoning,
       })
     } catch (e: any) {
-      // An error object streamed mid-answer is treated as a 400 so the ladder still applies.
       if (e?.name === 'AbortError') throw e
+      // A dead connection is not a request-shape problem: no point in degrading the shape.
+      if (e?.message === 'provider-stream') throw e
+      // An error object streamed mid-answer is treated as a 400 so the ladder still applies.
       if (c && attempt > 0) throw e
       c = { ...c, toolMsgs: c.toolMsgs || hasToolHistory(messages) }
       caps.set(p.id, c)

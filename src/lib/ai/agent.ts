@@ -377,7 +377,7 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     }
     const msg = String(e?.message || e)
     item.state = 'error'
-    item.error = msg === 'provider-key' ? t('errNoKey', { name: provider().name }) : msg === 'provider-url' ? t('errNoUrl') : msg
+    item.error = msg === 'provider-key' ? t('errNoKey', { name: provider().name }) : msg === 'provider-url' ? t('errNoUrl') : msg === 'provider-stream' ? t('errStream') : msg
     react('error', 2500)
     updateActivity(actId, { state: 'fail', title: t('errorShort'), detail: item.error.slice(0, 80), ttl: 5000 })
     // Drop the failed turn from API history so a retry starts clean.

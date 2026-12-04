@@ -47,8 +47,10 @@ internal class PortalusIslandView(
   private val eyes = Eyes()
   private val title = TextView(context)
   private val equalizer = Equalizer()
+  private val close = CloseButton()
   private val scroll = ScrollView(context)
   private val body = LinearLayout(context)
+  private val mediaTile = LinearLayout(context)
   private val trackTitle = TextView(context)
   private val trackArtist = TextView(context)
   private val controls = LinearLayout(context)
@@ -81,13 +83,20 @@ internal class PortalusIslandView(
     title.gravity = Gravity.CENTER
     header.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
     header.addView(equalizer, LayoutParams(dp(18), dp(14)))
+    close.visibility = GONE
+    close.contentDescription = "Свернуть"
+    close.setOnClickListener { setExpanded(false) }
+    header.addView(close, LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) })
     addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(40)))
     header.setOnTouchListener(DragTouch())
     header.setOnClickListener { setExpanded(!expanded) }
     header.setOnLongClickListener { onHide(); true }
 
     body.orientation = VERTICAL
-    body.setPadding(dp(14), dp(4), dp(14), dp(14))
+    body.setPadding(dp(10), dp(4), dp(10), dp(12))
+    // Media lives in a rounded tile, like the cards inside the app panel.
+    mediaTile.orientation = VERTICAL
+    mediaTile.setPadding(dp(12), dp(10), dp(12), dp(12))
     trackTitle.textSize = 14f
     trackTitle.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     trackTitle.isSingleLine = true
@@ -95,12 +104,13 @@ internal class PortalusIslandView(
     trackArtist.textSize = 12f
     trackArtist.isSingleLine = true
     trackArtist.ellipsize = TextUtils.TruncateAt.END
-    body.addView(trackTitle)
-    body.addView(trackArtist)
+    mediaTile.addView(trackTitle)
+    mediaTile.addView(trackArtist)
     controls.orientation = HORIZONTAL
     controls.gravity = Gravity.CENTER
     listOf(prev, play, next).forEach { controls.addView(it, LayoutParams(dp(44), dp(40)).apply { marginStart = dp(6); marginEnd = dp(6) }) }
-    body.addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+    mediaTile.addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    body.addView(mediaTile, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     rows.orientation = VERTICAL
     body.addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
     hint.textSize = 12f
@@ -122,6 +132,7 @@ internal class PortalusIslandView(
     if (expanded == value) return
     expanded = value
     scroll.visibility = if (value) VISIBLE else GONE
+    close.visibility = if (value) VISIBLE else GONE
     if (value && animationsOn()) {
       scroll.alpha = 0f
       scroll.translationY = -dp(6).toFloat()
@@ -192,6 +203,9 @@ internal class PortalusIslandView(
     hint.setTextColor(muted)
     eyes.color = ink
     equalizer.color = if (appearance.theme == "color") ink else accent
+    close.color = ink
+    close.background = rounded(raised, dp(12))
+    mediaTile.background = rounded(raised, dp(14))
     listOf(prev, play, next).forEach { it.color = ink; it.background = rounded(raised, dp(12)) }
     for (i in 0 until actions.childCount) (actions.getChildAt(i) as TextView).apply { setTextColor(ink); background = rounded(raised, dp(10)) }
     lastNotifications = emptyList()
@@ -319,6 +333,22 @@ internal class PortalusIslandView(
         canvas.drawRoundRect(rect, eyeW / 2f, eyeW / 2f, paint)
       }
       if (isShown && animationsOn()) postInvalidateDelayed(if (mood == MUSIC || blinkT in 0f..1f || abs(lookTarget - lookX) > 0.01f) 33 else 250)
+    }
+  }
+
+  /** Small round close button, the twin of the X in the app panel head. */
+  private inner class CloseButton : View(context) {
+    var color = Color.WHITE
+      set(value) { field = value; paint.color = value; invalidate() }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    init { setWillNotDraw(false) }
+    override fun onDraw(canvas: Canvas) {
+      super.onDraw(canvas)
+      paint.strokeWidth = 1.8f * resources.displayMetrics.density
+      paint.strokeCap = Paint.Cap.ROUND
+      val m = width * 0.32f
+      canvas.drawLine(m, m, width - m, height - m, paint)
+      canvas.drawLine(width - m, m, m, height - m, paint)
     }
   }
 
