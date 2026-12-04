@@ -1,37 +1,29 @@
 <script setup lang="ts">
-// Phone app: live island preview on top, four tabs below. On Android the real island is a native overlay.
-import { ref, onMounted, onUnmounted, computed, markRaw } from 'vue'
-import { House, MessageSquare, Smartphone, Settings as Cog, Layers, Accessibility, Bell, Mic, Check } from '../lib/icons'
+// Phone app: the exact island experience as on Windows. The pill floats at the top and morphs
+// into the panel, chat and player; below it an ambient stage - clock, weather and, on Android,
+// a permission sheet. Nothing else: no tab bar, no duplicate views.
+import { ref, computed, onMounted, onUnmounted, markRaw } from 'vue'
+import { ShieldCheck, ChevronDown, Layers, Accessibility, Bell, Mic, Check } from '../lib/icons'
 import Island from './island/Island.vue'
-import Home from './views/Home.vue'
-import Chat from './views/Chat.vue'
-import Devices from './views/Devices.vue'
-import Settings from './views/Settings.vue'
-import Models from './views/Models.vue'
 import Toggle from './ui/Toggle.vue'
-import Segmented from './ui/Segmented.vue'
 import { platform, native } from '../lib/bridge'
 import { settings } from '../lib/settings'
-import { t } from '../lib/i18n'
+import { t, locale } from '../lib/i18n'
 import { mode, collapse } from '../lib/ui'
+import { weather, weatherIcon, weatherText, refreshWeather } from '../lib/weather'
 
-type MTab = 'home' | 'chat' | 'devices' | 'settings'
-const tab = ref<MTab>('home')
-const settingsPage = ref<'app' | 'models'>('app')
-const tabs = computed(() =>
-  [
-    { id: 'home', icon: House, label: t('tabHome') },
-    { id: 'chat', icon: MessageSquare, label: t('tabChat') },
-    { id: 'devices', icon: Smartphone, label: t('tabDevices') },
-    { id: 'settings', icon: Cog, label: t('tabSettings') },
-  ].map((x) => ({ ...x, icon: markRaw(x.icon) })) as { id: MTab; icon: any; label: string }[],
-)
-
+const PERMS = ['overlay', 'accessibility', 'notifications', 'microphone'] as const
 const perms = ref<Record<string, any>>({})
+const sheetOpen = ref(false)
+const allOk = computed(() => PERMS.every((k) => !!perms.value[k]))
+const missing = computed(() => PERMS.filter((k) => !perms.value[k]).length)
+
 async function refresh() {
   if (platform() !== 'android') return
   perms.value = await native<Record<string, any>>('status').catch(() => ({}))
   settings.overlay = !!perms.value.overlayEnabled
+  // Unfold the sheet by itself while something is still denied.
+  sheetOpen.value = !allOk.value
 }
 function onVisible() {
   if (document.visibilityState === 'visible') refresh()
@@ -59,20 +51,50 @@ const steps = computed(() => [
   { kind: 'notifications', icon: markRaw(Bell), label: t('permNotifications'), ok: !!perms.value.notifications },
   { kind: 'app', icon: markRaw(Mic), label: t('permMicrophone'), ok: !!perms.value.microphone },
 ])
-function preview() {
+
+// Tapping the backdrop folds the island back, like clicking the desktop on Windows.
+function stage() {
   if (mode.value !== 'compact') collapse()
 }
+
+// Ambient clock under the island.
+const now = ref(new Date())
+let tick = 0
+onMounted(() => {
+  tick = window.setInterval(() => (now.value = new Date()), 1000)
+  refreshWeather()
+})
+onUnmounted(() => clearInterval(tick))
+const hm = computed(() => now.value.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))
+const date = computed(() => now.value.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
 </script>
 
 <template>
   <div class="mobile">
     <header class="top">
-      <Island embedded @click.self="preview" />
+      <Island embedded @click.self="stage" />
     </header>
 
-    <main class="page">
-      <template v-if="tab === 'home'">
-        <section v-if="platform() === 'android'" class="tile overlay">
+    <main class="stage" @click.self="stage">
+      <section class="ambient" @click.self="stage">
+        <div class="big tabular">{{ hm }}</div>
+        <div class="date">{{ date }}</div>
+        <div v-if="weather.ready" class="wrow">
+          <component :is="weatherIcon(weather.code)" :size="26" weight="fill" />
+          <span class="temp tabular">{{ weather.temp }}°</span>
+          <span class="muted small ellipsis">{{ weatherText(weather.code, settings.lang) }}<template v-if="weather.place"> · {{ weather.place }}</template></span>
+        </div>
+        <p class="hint muted small">{{ t('tapIsland') }}</p>
+      </section>
+
+      <section v-if="platform() === 'android'" class="sheet" :class="{ open: sheetOpen }">
+        <button class="head" @click="sheetOpen = !sheetOpen">
+          <span class="badge" :class="{ ok: allOk }"><ShieldCheck :size="14" weight="fill" /></span>
+          <span class="grow strong">{{ allOk ? t('allGranted') : t('permTitle') }}</span>
+          <span v-if="missing" class="muted small tabular">{{ missing }}</span>
+          <ChevronDown class="chev" :size="15" />
+        </button>
+        <div v-if="sheetOpen" class="in">
           <Toggle :model-value="settings.overlay" :label="t('overlay')" :hint="t('overlayHint')" @update:model-value="setOverlay" />
           <Toggle :model-value="settings.autostart" :label="t('autostart')" :hint="t('autostartHintPhone')" @update:model-value="setStartup" />
           <div class="perms">
@@ -83,27 +105,11 @@ function preview() {
               <span v-else class="muted small">{{ t('allow') }}</span>
             </button>
           </div>
-        </section>
-        <section v-else class="tile overlay">
-          <p class="muted small">{{ t('iosLimits') }}</p>
-        </section>
-        <Home class="home" />
-      </template>
-      <Chat v-else-if="tab === 'chat'" class="chat" />
-      <Devices v-else-if="tab === 'devices'" />
-      <template v-else>
-        <Segmented v-model="settingsPage" class="sp" :options="[{ value: 'app', label: t('tabSettings') }, { value: 'models', label: t('tabModels') }]" />
-        <Settings v-if="settingsPage === 'app'" />
-        <Models v-else />
-      </template>
-    </main>
+        </div>
+      </section>
 
-    <nav class="tabs">
-      <button v-for="x in tabs" :key="x.id" :class="{ on: tab === x.id }" @click="tab = x.id">
-        <component :is="x.icon" :size="21" :weight="tab === x.id ? 'fill' : 'regular'" />
-        <span>{{ x.label }}</span>
-      </button>
-    </nav>
+      <p v-else class="sheet ios muted small">{{ t('iosLimits') }}</p>
+    </main>
   </div>
 </template>
 
@@ -117,47 +123,134 @@ function preview() {
   padding-top: env(safe-area-inset-top);
 }
 .top {
-  display: flex;
-  justify-content: center;
-  padding: 10px 0 12px;
-  min-height: 64px;
+  position: relative;
+  height: 56px;
+  flex: none;
 }
-.top :deep(.island.m-panel) {
-  display: none;
+/* The island lives here out of the flow: the pill sits in the header, the expanded sheet
+   grows over the stage instead of pushing it around. */
+.top :deep(.island-wrap) {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
 }
-.page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.page :deep(.home),
-.page :deep(.tools) {
+/* Views inside the morphing island: single column on a narrow phone. */
+.mobile :deep(.home) {
   grid-template-columns: 1fr;
 }
-.page :deep(.home .actions),
-.page :deep(.home .cal) {
+.mobile :deep(.home .actions),
+.mobile :deep(.home .cal) {
   grid-column: auto;
   grid-row: auto;
 }
-.page :deep(.providers) {
+.mobile :deep(.tools) {
+  grid-template-columns: 1fr;
+}
+.mobile :deep(.providers) {
   grid-template-columns: repeat(2, 1fr);
 }
-.chat {
+.stage {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px calc(env(safe-area-inset-bottom) + 16px);
 }
-.overlay {
-  padding: 8px 14px 12px;
+.ambient {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  animation: rise 480ms var(--ease);
+}
+.big {
+  font-family: var(--font-display);
+  font-size: 62px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.date {
+  color: var(--muted);
+  font-size: 15px;
+  text-transform: capitalize;
+}
+.wrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  max-width: 100%;
+}
+.temp {
+  font-size: 20px;
+  font-weight: 600;
+}
+.small {
+  font-size: 12.5px;
+}
+.hint {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.sheet {
+  flex: none;
+  border-radius: 18px;
+  background: var(--raised);
+  box-shadow: var(--control-shadow);
+  overflow: hidden;
+  animation: rise 480ms var(--ease);
+}
+.sheet.ios {
+  padding: 12px 14px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+}
+.badge {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #1c1200;
+  flex: none;
+}
+.badge.ok {
+  background: var(--ok);
+  color: #04150b;
+}
+.strong {
+  font-weight: 600;
+}
+.chev {
+  color: var(--muted);
+  transition: transform var(--t-mid) var(--ease);
+}
+.sheet.open .chev {
+  transform: rotate(180deg);
+}
+.in {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 14px 10px;
 }
 .perms {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .perm {
   display: flex;
@@ -173,30 +266,14 @@ function preview() {
 .perm.ok svg:last-child {
   color: var(--ok);
 }
-.small {
-  font-size: 12px;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
-.sp {
-  flex: none;
-}
-.tabs {
-  display: flex;
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
-  background: var(--page);
-}
-.tabs button {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 0 6px;
-  font-size: 11px;
-  color: var(--faint);
-  transition: color var(--t-fast);
-}
-.tabs button.on {
-  color: var(--ink);
+[data-motion='reduced'] .ambient,
+[data-motion='reduced'] .sheet {
+  animation: none;
 }
 </style>

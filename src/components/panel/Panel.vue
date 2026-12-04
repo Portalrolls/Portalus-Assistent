@@ -172,4 +172,29 @@ watch(tab, () => (customizing.value = false))
 .swap-leave-to {
   opacity: 0;
 }
+/* Phone: the panel body is narrow, so the rail folds down to bare icons. The desktop window is
+   always wider than this, so Windows keeps the full rail with captions. */
+@media (max-width: 560px) {
+  .rail {
+    width: 52px;
+    padding: 10px 0;
+  }
+  .tab {
+    width: 44px;
+  }
+  .tab-cap {
+    display: none;
+  }
+  .me {
+    margin-bottom: 6px;
+    width: 32px;
+    height: 32px;
+  }
+  .body {
+    padding: 10px 12px 12px;
+  }
+  .head h2 {
+    font-size: 15px;
+  }
+}
 </style>

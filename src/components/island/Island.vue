@@ -10,7 +10,7 @@ import { settings } from '../../lib/settings'
 import { mood, gaze } from '../../lib/mascot'
 import { notch, capsule, lensMap } from '../../lib/shape'
 import { frame, glassOn, setRegion, type LensShape } from '../../lib/glass'
-import { inTauri } from '../../lib/bridge'
+import { inTauri, isMobile } from '../../lib/bridge'
 
 const Chat = defineAsyncComponent(() => import('../views/Chat.vue'))
 const Music = defineAsyncComponent(() => import('../views/Music.vue'))
@@ -26,8 +26,13 @@ const box = computed(() => {
   const s = shape.value
   const compact = mode.value === 'compact'
   const k = compact ? scale.value : 1
-  const w = Math.round(s.w * k * (compact ? settings.width : 1))
-  const h = Math.round(s.h * k)
+  let w = Math.round(s.w * k * (compact ? settings.width : 1))
+  let h = Math.round(s.h * k)
+  // On a phone the expanded island is a sheet: it must fit the screen, desktop sizes stay untouched.
+  if (!compact && isMobile()) {
+    w = Math.min(w, Math.max(280, vw.value - 16))
+    h = Math.min(h, Math.max(320, vh.value - 72))
+  }
   const r = Math.round(s.r * k)
   const e = attached.value ? (compact && h < 50 ? 9 : 15) : 0
   return { w, h, r: attached.value ? Math.min(r, compact ? 15 : 30) : r, e, W: w + e * 2 }
@@ -41,7 +46,15 @@ const style = computed(() => ({
 }))
 const bodyStyle = computed(() => ({ left: `${box.value.e}px`, width: `${box.value.w}px` }))
 // Expanded content keeps its final size while the surface grows around it, so nothing reflows mid-morph.
-const stage = computed(() => ({ width: `${shape.value.w}px`, height: `${shape.value.h}px` }))
+// On phones the final size is the sheet fitted to the screen.
+const sheet = computed(() => {
+  if (!isMobile() || mode.value === 'compact') return null
+  return { w: Math.min(shape.value.w, Math.max(280, vw.value - 16)), h: Math.min(shape.value.h, Math.max(320, vh.value - 72)) }
+})
+const stage = computed(() => {
+  const s = sheet.value ?? shape.value
+  return { width: `${s.w}px`, height: `${s.h}px` }
+})
 
 // ---------- glass ----------
 const M = 24
