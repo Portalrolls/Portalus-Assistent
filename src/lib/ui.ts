@@ -10,11 +10,19 @@ export type Mode = 'compact' | 'chat' | 'panel' | 'music'
 export type Tab = 'home' | 'chat' | 'system' | 'tools' | 'models' | 'devices' | 'settings'
 
 export const mode = ref<Mode>('compact')
-export const tab = ref<Tab>('home')
+const TAB_KEY = 'portalus.tab'
+/** The panel reopens on the tab the user left it on, across expands and app restarts. */
+export const tab = ref<Tab>((() => {
+  const saved = localStorage.getItem(TAB_KEY) as Tab | null
+  return saved && ['home', 'chat', 'system', 'tools', 'models', 'devices', 'settings'].includes(saved) ? saved : 'home'
+})())
+watch(tab, (v) => localStorage.setItem(TAB_KEY, v))
 export const visible = ref(true)
 export const hovering = ref(false)
 export const pinned = ref(false)
 export const typing = ref(false)
+/** Card rearrangement mode for the current panel page (Home, System). */
+export const customizing = ref(false)
 export const replyingTo = ref<string | null>(null)
 export const lyricsOpen = ref(false)
 
@@ -28,6 +36,7 @@ export function collapse() {
   mode.value = 'compact'
   replyingTo.value = null
   lyricsOpen.value = false
+  customizing.value = false
 }
 
 /** Whether something keeps the island from auto-collapsing. */
@@ -39,7 +48,7 @@ watch(hovering, (h) => {
   clearTimeout(leaveTimer)
   clearTimeout(enterTimer)
   if (h && settings.hoverExpand && mode.value === 'compact' && !current.value) {
-    enterTimer = window.setTimeout(() => hovering.value && mode.value === 'compact' && open('panel', 'home'), 450)
+    enterTimer = window.setTimeout(() => hovering.value && mode.value === 'compact' && open('panel'), 450)
   }
   if (!h && mode.value !== 'compact') {
     leaveTimer = window.setTimeout(() => {

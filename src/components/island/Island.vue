@@ -9,7 +9,7 @@ import { current } from '../../lib/activity'
 import { settings } from '../../lib/settings'
 import { mood, gaze } from '../../lib/mascot'
 import { notch, capsule, lensMap } from '../../lib/shape'
-import { frame, glassOn, setRegion } from '../../lib/glass'
+import { frame, glassOn, setRegion, type LensShape } from '../../lib/glass'
 import { inTauri } from '../../lib/bridge'
 
 const Chat = defineAsyncComponent(() => import('../views/Chat.vue'))
@@ -49,13 +49,20 @@ const vw = ref(window.innerWidth)
 const vh = ref(window.innerHeight)
 const top = computed(() => (attached.value ? 0 : 8))
 const glass = computed(() => glassOn() && !props.embedded)
+// Rim band: thin on the small pill so its centre stays clear, wider on big surfaces.
+const band = (h: number) => Math.max(7, Math.min(30, h * 0.3))
 function syncRegion() {
   vw.value = window.innerWidth
   vh.value = window.innerHeight
   if (!glass.value || !visible.value) return setRegion(null)
-  const { W, h } = box.value
-  const x = window.innerWidth / 2 - W / 2 - M
-  setRegion({ x: Math.max(0, x), y: Math.max(0, top.value - M), w: W + M * 2, h: h + M + (top.value ? M : 0) + M }, hovering.value || mode.value !== 'compact')
+  const { W, h, w, r, e } = box.value
+  const islandLeft = Math.max(0, vw.value / 2 - W / 2)
+  const x = Math.max(0, islandLeft - M)
+  const y = Math.max(0, top.value - M)
+  const region = { x, y, w: W + M * 2, h: h + M + (top.value ? M : 0) + M }
+  // The island body rectangle inside the region: Rust pre-bends the backdrop with this lens.
+  const shape: LensShape = { ix: islandLeft - x + e, iy: top.value - y, w, h, r, band: band(h), flatTop: attached.value }
+  setRegion(region, hovering.value || mode.value !== 'compact', shape)
 }
 watch([box, glass, visible, hovering, mode], syncRegion)
 onMounted(() => {
@@ -67,27 +74,23 @@ onUnmounted(() => {
   setRegion(null)
 })
 
-// The refracting rim: thin on the small pill so its centre stays clear, wider on big surfaces.
-const band = (h: number) => Math.max(7, Math.min(30, h * 0.3))
+// Browser preview only: the page wallpaper stands in for the desktop, and the lens is drawn
+// with SVG filters. In the app the frames arrive already bent from Rust.
 const lensScale = computed(() => Math.round(band(box.value.h) * 2.4))
-
 const lens = computed(() => {
-  if (!glass.value) return null
-  const f = frame.value
+  if (!glass.value || inTauri) return null
   const { W, h, e, w, r } = box.value
-  if (f) {
-    // frame coordinates are window-relative; the island is centred, so anchor to its centre
-    const left = f.x - window.innerWidth / 2
-    const y = f.y - top.value
-    const map = lensMap(f.w, f.h, { x: -left - W / 2 + e, y: -y + (attached.value ? -40 : 0), w, h: h - (attached.value ? -40 : 0), r, flatTop: attached.value }, band(h))
-    return { url: f.url, left, y, fw: f.w, fh: f.h, map, demo: false }
-  }
-  if (inTauri) return null
-  // browser preview: the page wallpaper stands in for the desktop
   const fw = W + M * 2
   const fh = h + M * 2
   const map = lensMap(fw, fh, { x: M + e, y: attached.value ? -40 + M : M, w, h: attached.value ? h + 40 : h, r, flatTop: attached.value }, band(h))
   return { url: '', left: -fw / 2, y: -M, fw, fh, map, demo: true }
+})
+
+// Live backdrop from Rust, painted as a plain image.
+const realPane = computed(() => {
+  if (!glass.value || !frame.value) return null
+  const f = frame.value
+  return { url: f.url, left: f.x - vw.value / 2, y: f.y - top.value, fw: f.w, fh: f.h }
 })
 
 // ---------- eyes follow the cursor ----------
@@ -105,7 +108,7 @@ function onBody() {
   if (track.available && track.title && !current.value) {
     wantFast()
     open('music')
-  } else open('panel', 'home')
+  } else open('panel')
 }
 </script>
 
@@ -130,19 +133,29 @@ function onBody() {
           </filter>
         </svg>
         <div
-          class="pane"
-          :class="{ demo: lens.demo }"
+          class="pane demo"
           :style="{
             left: `calc(50% + ${lens.left}px)`,
             top: `${lens.y}px`,
             width: `${lens.fw}px`,
             height: `${lens.fh}px`,
-            backgroundImage: lens.url ? `url(${lens.url})` : 'var(--demo-wall)',
-            backgroundSize: lens.demo ? `${vw}px ${vh}px` : undefined,
-            backgroundPosition: lens.demo ? `${-(vw / 2 + lens.left)}px ${-(top + lens.y)}px` : undefined,
+            backgroundImage: 'var(--demo-wall)',
+            backgroundSize: `${vw}px ${vh}px`,
+            backgroundPosition: `${-(vw / 2 + lens.left)}px ${-(top + lens.y)}px`,
           }"
         />
       </template>
+      <div
+        v-else-if="realPane"
+        class="pane real"
+        :style="{
+          left: `calc(50% + ${realPane.left}px)`,
+          top: `${realPane.y}px`,
+          width: `${realPane.fw}px`,
+          height: `${realPane.fh}px`,
+          backgroundImage: `url(${realPane.url})`,
+        }"
+      />
       <div class="fill" />
       <div class="body" :style="bodyStyle">
         <Transition name="content">
@@ -208,25 +221,32 @@ function onBody() {
   background: var(--panel-fill, var(--island-fill));
 }
 .glass .fill {
-  background: rgb(var(--surface-rgb) / 0.18);
+  background: rgb(var(--surface-rgb) / 0.26);
   box-shadow:
     inset 1px 1px 0 rgb(255 255 255 / 0.28),
     inset -1px -1px 0 rgb(255 255 255 / 0.1),
     inset 0 0 18px rgb(255 255 255 / 0.05);
 }
 .glass .island:not(.m-compact) .fill {
-  background: rgb(var(--surface-rgb) / 0.5);
+  background: rgb(var(--surface-rgb) / 0.6);
 }
 [data-tone='light'] .glass .fill {
-  background: rgb(var(--surface-rgb) / 0.46);
+  background: rgb(var(--surface-rgb) / 0.52);
 }
 [data-tone='light'] .glass .island:not(.m-compact) .fill {
-  background: rgb(var(--surface-rgb) / 0.7);
+  background: rgb(var(--surface-rgb) / 0.78);
 }
 .pane {
   position: absolute;
   background-size: 100% 100%;
+}
+/* Preview lens in the browser: SVG displacement runs only there. */
+.pane.demo {
   filter: url(#portalus-lens) saturate(1.4) brightness(0.92);
+}
+/* Real glass: Rust delivers the frame already bent; blur and colour work stay on the GPU. */
+.pane.real {
+  filter: blur(2px) saturate(1.4) brightness(0.94);
 }
 .defs {
   position: absolute;

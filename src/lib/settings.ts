@@ -7,6 +7,8 @@ export type Size = 's' | 'm' | 'l'
 export type Lang = 'ru' | 'en'
 export type Slot = 'none' | 'clock' | 'date' | 'weather' | 'cpu'
 export type ActivityKey = 'caps' | 'numlock' | 'layout' | 'clipboard' | 'power' | 'battery' | 'headphones' | 'privacy' | 'downloads' | 'screenshots' | 'phone' | 'calls' | 'timers' | 'music' | 'volume'
+export type HomeCard = 'clock' | 'calendar' | 'player' | 'actions'
+export type SysCard = 'cpu' | 'gpu' | 'ram' | 'net'
 
 export interface ProviderConfig {
   id: string
@@ -63,6 +65,10 @@ const defaults = {
   imageModel: 'flux',
   imageCount: 4,
   city: '',
+  // Exact coordinates of the city picked from the suggestions list, so weather is not confused
+  // with same-named places.
+  cityLat: null as number | null,
+  cityLon: null as number | null,
   overlay: false,
   userName: '',
   address: 'ty' as 'ty' | 'vy',
@@ -98,6 +104,9 @@ const defaults = {
     music: true,
     volume: false,
   } as Record<ActivityKey, boolean>,
+  // Panel pages: which cards are shown and in what order. Configured right on the page.
+  homeCards: ['clock', 'calendar', 'player', 'actions'] as HomeCard[],
+  sysCards: ['cpu', 'gpu', 'ram', 'net'] as SysCard[],
   schema: 2,
 }
 
@@ -116,6 +125,11 @@ function load(): Settings {
       if (v.material === 'neu') v.material = 'matte'
       v.speed = 1
       v.eyesFollow = true
+      // Card order/visibility: keep only known ids, drop duplicates.
+      for (const [key, all] of [['homeCards', ['clock', 'calendar', 'player', 'actions']], ['sysCards', ['cpu', 'gpu', 'ram', 'net']]] as const) {
+        if (Array.isArray(v[key])) v[key] = [...new Set((v[key] as string[]).filter((x) => (all as readonly string[]).includes(x)))]
+        else v[key] = all
+      }
       return { ...defaults, ...v, activities: { ...defaults.activities, ...(v.activities || {}) } }
     }
   } catch {

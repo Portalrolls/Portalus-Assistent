@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // Home: time, weather, calendar with reminders, player and quick actions.
+// The set and order of cards is up to the user: the sliders button on the page switches to
+// customization mode, moves are saved to settings.homeCards.
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { Shot, Video, Timer, AudioLines, ChevronLeft, ChevronRight, Play, Pause, SkipForward, Plus, X, Wind, CloudSun, MusicNote } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Equalizer from '../ui/Equalizer.vue'
+import CardTools from '../ui/CardTools.vue'
 import { weather, weatherIcon, weatherText, refreshWeather } from '../../lib/weather'
 import { track, control } from '../../lib/media'
-import { settings } from '../../lib/settings'
+import { settings, type HomeCard } from '../../lib/settings'
 import { t, locale } from '../../lib/i18n'
 import { addTimer, clock, addReminder, removeReminder } from '../../lib/timers'
 import { takeScreenshot, startRecording, stopRecording, recording } from '../../lib/record'
-import { open, collapse } from '../../lib/ui'
+import { open, collapse, customizing } from '../../lib/ui'
 import { isWindows } from '../../lib/bridge'
 import { startCall } from '../../lib/voice'
 import { ask, voiceReplies } from '../../lib/ai/agent'
@@ -63,102 +66,139 @@ function voice() {
     await ask(said, { voice: true })
   }).finally(() => (voiceReplies.value = false))
 }
+
+// ---------- cards: order and visibility, edited right on the page ----------
+const ALL: HomeCard[] = ['clock', 'calendar', 'player', 'actions']
+const cardNames: Record<HomeCard, () => string> = {
+  clock: () => t('cardClock'),
+  calendar: () => t('cardCalendar'),
+  player: () => t('cardPlayer'),
+  actions: () => t('cardActions'),
+}
+const shown = computed(() => ALL.filter((c) => settings.homeCards.includes(c)).sort((a, b) => settings.homeCards.indexOf(a) - settings.homeCards.indexOf(b)))
+const hidden = computed(() => ALL.filter((c) => !settings.homeCards.includes(c)))
+function move(card: HomeCard, dir: 1 | -1) {
+  const arr = settings.homeCards.filter((c) => ALL.includes(c))
+  const i = arr.indexOf(card)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= arr.length) return
+  ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  settings.homeCards = arr
+}
+const hideCard = (c: HomeCard) => (settings.homeCards = settings.homeCards.filter((x) => x !== c))
+const showCard = (c: HomeCard) => (settings.homeCards = [...settings.homeCards, c])
 </script>
 
 <template>
-  <div class="home">
-    <section class="tile clock">
-      <div class="time tabular">{{ hm }}</div>
-      <div class="date">{{ date }}</div>
-      <div v-if="weather.ready" class="weather">
-        <component :is="weatherIcon(weather.code)" :size="28" weight="fill" />
-        <div>
-          <div class="temp tabular">{{ weather.temp }}° <span class="muted">{{ weatherText(weather.code, settings.lang) }}</span></div>
-          <div class="muted small">{{ weather.place }} · {{ weather.high }}° / {{ weather.low }}° · <Wind :size="11" /> {{ weather.wind }} {{ t('kmh') }}</div>
+  <div class="home" :class="{ customizing }">
+    <p v-if="customizing" class="hint muted small">{{ t('customizeHint') }}</p>
+    <template v-for="card in shown" :key="card">
+      <!-- time and weather -->
+      <section v-if="card === 'clock'" class="tile clock">
+        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <div class="time tabular">{{ hm }}</div>
+        <div class="date">{{ date }}</div>
+        <div v-if="weather.ready" class="weather">
+          <component :is="weatherIcon(weather.code)" :size="28" weight="fill" />
+          <div>
+            <div class="temp tabular">{{ weather.temp }}° <span class="muted">{{ weatherText(weather.code, settings.lang) }}</span></div>
+            <div class="muted small">{{ weather.place }} · {{ weather.high }}° / {{ weather.low }}° · <Wind :size="11" /> {{ weather.wind }} {{ t('kmh') }}</div>
+          </div>
         </div>
-      </div>
-      <div v-if="weather.ready" class="hours">
-        <div v-for="h in weather.hourly" :key="h.hour" class="hour">
-          <span class="muted">{{ h.hour < 0 ? t('now') : h.hour }}</span>
-          <component :is="weatherIcon(h.code)" :size="15" />
-          <span class="tabular">{{ h.temp }}°</span>
+        <div v-if="weather.ready" class="hours">
+          <div v-for="h in weather.hourly" :key="h.hour" class="hour">
+            <span class="muted">{{ h.hour < 0 ? t('now') : h.hour }}</span>
+            <component :is="weatherIcon(h.code)" :size="15" />
+            <span class="tabular">{{ h.temp }}°</span>
+          </div>
         </div>
-      </div>
-      <div v-else-if="weather.failed" class="empty-row">
-        <CloudSun :size="22" class="muted" />
-        <span class="muted small grow">{{ t('weatherFailed') }}</span>
-        <button class="chip" @click="refreshWeather(true)">{{ t('retry') }}</button>
-      </div>
-      <div v-else class="empty-row"><CloudSun :size="22" class="muted" /><span class="muted small">{{ t('weatherLoading') }}</span></div>
-    </section>
+        <div v-else-if="weather.failed" class="empty-row">
+          <CloudSun :size="22" class="muted" />
+          <span class="muted small grow">{{ t('weatherFailed') }}</span>
+          <button class="chip" @click="refreshWeather(true)">{{ t('retry') }}</button>
+        </div>
+        <div v-else class="empty-row"><CloudSun :size="22" class="muted" /><span class="muted small">{{ t('weatherLoading') }}</span></div>
+      </section>
 
-    <section class="tile cal">
-      <div class="cal-head">
-        <span class="month">{{ monthName }}</span>
-        <IconButton :icon="ChevronLeft" :label="t('prevMonth')" :size="24" @click="shift(-1)" />
-        <IconButton :icon="ChevronRight" :label="t('nextMonth')" :size="24" @click="shift(1)" />
-      </div>
-      <div class="days">
-        <span v-for="w in weekdays" :key="w" class="wd">{{ w }}</span>
-        <button
-          v-for="(c, i) in cells"
-          :key="i"
-          class="day tabular"
-          :class="{ blank: !c.day, today: c.iso === today, sel: c.iso === selected, mark: marked.has(c.iso) }"
-          :disabled="!c.day"
-          @click="selected = c.iso"
-        >
-          {{ c.day || '' }}
+      <!-- calendar with reminders -->
+      <section v-else-if="card === 'calendar'" class="tile cal">
+        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <div class="cal-head">
+          <span class="month">{{ monthName }}</span>
+          <IconButton :icon="ChevronLeft" :label="t('prevMonth')" :size="24" @click="shift(-1)" />
+          <IconButton :icon="ChevronRight" :label="t('nextMonth')" :size="24" @click="shift(1)" />
+        </div>
+        <div class="days">
+          <span v-for="w in weekdays" :key="w" class="wd">{{ w }}</span>
+          <button
+            v-for="(c, i) in cells"
+            :key="i"
+            class="day tabular"
+            :class="{ blank: !c.day, today: c.iso === today, sel: c.iso === selected, mark: marked.has(c.iso) }"
+            :disabled="!c.day"
+            @click="selected = c.iso"
+          >
+            {{ c.day || '' }}
+          </button>
+        </div>
+        <div class="rem">
+          <div v-for="r in dayReminders" :key="r.id" class="rem-item">
+            <span class="tabular muted">{{ r.time }}</span>
+            <span class="grow ellipsis">{{ r.text }}</span>
+            <button :aria-label="t('remove')" @click="removeReminder(r.id)"><X :size="12" /></button>
+          </div>
+          <form class="rem-add" @submit.prevent="add">
+            <input v-model="newTime" type="time" class="field time-in" :aria-label="t('time')" />
+            <input v-model="newText" class="field" :placeholder="t('reminderPlaceholder')" />
+            <IconButton :icon="Plus" :label="t('addReminder')" :size="30" :disabled="!newText.trim()" @click="add" />
+          </form>
+        </div>
+      </section>
+
+      <!-- player -->
+      <section v-else-if="card === 'player'" class="tile player" @click.self="open('music')">
+        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <template v-if="track.available && track.title">
+          <img v-if="track.art" :src="track.art" class="art" alt="" @click="open('music')" />
+          <div class="grow meta" @click="open('music')">
+            <div class="ellipsis strong">{{ track.title }}</div>
+            <div class="ellipsis muted small">{{ track.artist }}</div>
+          </div>
+          <Equalizer :playing="track.playing" :height="14" />
+          <IconButton :icon="track.playing ? Pause : Play" :label="track.playing ? t('pause') : t('play')" :size="32" @click="control('toggle')" />
+          <IconButton :icon="SkipForward" :label="t('next')" :size="32" @click="control('next')" />
+        </template>
+        <div v-else class="empty-player">
+          <span class="note"><MusicNote :size="20" weight="fill" /></span>
+          <div>
+            <div class="strong">{{ t('nothingPlaying') }}</div>
+            <div class="muted small">{{ t('nothingPlayingHint') }}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- quick actions -->
+      <section v-else-if="card === 'actions'" class="actions">
+        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <button v-if="isWindows()" class="action" @click="takeScreenshot">
+          <span class="ico" style="--c: #0a84ff"><Shot :size="17" weight="fill" /></span><span class="ellipsis">{{ t('screenshot') }}</span>
         </button>
-      </div>
-      <div class="rem">
-        <div v-for="r in dayReminders" :key="r.id" class="rem-item">
-          <span class="tabular muted">{{ r.time }}</span>
-          <span class="grow ellipsis">{{ r.text }}</span>
-          <button :aria-label="t('remove')" @click="removeReminder(r.id)"><X :size="12" /></button>
-        </div>
-        <form class="rem-add" @submit.prevent="add">
-          <input v-model="newTime" type="time" class="field time-in" :aria-label="t('time')" />
-          <input v-model="newText" class="field" :placeholder="t('reminderPlaceholder')" />
-          <IconButton :icon="Plus" :label="t('addReminder')" :size="30" :disabled="!newText.trim()" @click="add" />
-        </form>
-      </div>
-    </section>
+        <button v-if="isWindows()" class="action" :class="{ on: recording.active }" @click="recording.active ? stopRecording() : startRecording()">
+          <span class="ico" style="--c: #ff453a"><Video :size="17" weight="fill" /></span><span class="ellipsis">{{ recording.active ? t('stopRecording') : t('recordScreen') }}</span>
+        </button>
+        <button class="action" @click="addTimer(300, t('timer5'))">
+          <span class="ico" style="--c: #ff9f0a"><Timer :size="17" weight="fill" /></span><span class="ellipsis">{{ t('timer5') }}</span>
+        </button>
+        <button class="action" @click="voice">
+          <span class="ico" style="--c: #30d158"><AudioLines :size="17" weight="fill" /></span><span class="ellipsis">{{ t('voiceMode') }}</span>
+        </button>
+      </section>
+    </template>
 
-    <section class="tile player" @click.self="open('music')">
-      <template v-if="track.available && track.title">
-        <img v-if="track.art" :src="track.art" class="art" alt="" @click="open('music')" />
-        <div class="grow meta" @click="open('music')">
-          <div class="ellipsis strong">{{ track.title }}</div>
-          <div class="ellipsis muted small">{{ track.artist }}</div>
-        </div>
-        <Equalizer :playing="track.playing" :height="14" />
-        <IconButton :icon="track.playing ? Pause : Play" :label="track.playing ? t('pause') : t('play')" :size="32" @click="control('toggle')" />
-        <IconButton :icon="SkipForward" :label="t('next')" :size="32" @click="control('next')" />
-      </template>
-      <div v-else class="empty-player">
-        <span class="note"><MusicNote :size="20" weight="fill" /></span>
-        <div>
-          <div class="strong">{{ t('nothingPlaying') }}</div>
-          <div class="muted small">{{ t('nothingPlayingHint') }}</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="actions">
-      <button v-if="isWindows()" class="action" @click="takeScreenshot">
-        <span class="ico" style="--c: #0a84ff"><Shot :size="17" weight="fill" /></span><span class="ellipsis">{{ t('screenshot') }}</span>
-      </button>
-      <button v-if="isWindows()" class="action" :class="{ on: recording.active }" @click="recording.active ? stopRecording() : startRecording()">
-        <span class="ico" style="--c: #ff453a"><Video :size="17" weight="fill" /></span><span class="ellipsis">{{ recording.active ? t('stopRecording') : t('recordScreen') }}</span>
-      </button>
-      <button class="action" @click="addTimer(300, t('timer5'))">
-        <span class="ico" style="--c: #ff9f0a"><Timer :size="17" weight="fill" /></span><span class="ellipsis">{{ t('timer5') }}</span>
-      </button>
-      <button class="action" @click="voice">
-        <span class="ico" style="--c: #30d158"><AudioLines :size="17" weight="fill" /></span><span class="ellipsis">{{ t('voiceMode') }}</span>
-      </button>
-    </section>
+    <!-- hidden cards come back from here -->
+    <div v-if="customizing && hidden.length" class="bring-back">
+      <button v-for="c in hidden" :key="c" class="chip" @click="showCard(c)"><Plus :size="12" /> {{ cardNames[c]() }}</button>
+    </div>
   </div>
 </template>
 
@@ -166,13 +206,43 @@ function voice() {
 .home {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto auto auto;
+  grid-auto-rows: min-content;
+  grid-auto-flow: dense;
   gap: 10px;
+}
+.home.customizing .tile,
+.home.customizing .actions {
+  outline: 1px dashed var(--line);
+  outline-offset: 2px;
+}
+.home.customizing .actions {
+  position: relative;
+}
+.home.customizing .clock,
+.home.customizing .cal,
+.home.customizing .player {
+  position: relative;
+}
+.hint {
+  grid-column: span 2;
+  margin: 0;
+}
+.bring-back {
+  grid-column: span 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bring-back .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .tile {
   padding: 14px;
 }
 .clock {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -216,6 +286,7 @@ function voice() {
   font-size: 11.5px;
 }
 .cal {
+  position: relative;
   grid-row: span 2;
   display: flex;
   flex-direction: column;
@@ -305,6 +376,7 @@ function voice() {
   padding: 0 6px !important;
 }
 .player {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -324,6 +396,7 @@ function voice() {
   font-weight: 600;
 }
 .actions {
+  position: relative;
   grid-column: span 2;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

@@ -207,6 +207,21 @@ export async function introduce(text: string) {
   return ask(text, { hidden: `The user just told you their name: ${name}. Greet them warmly by name in two short sentences and say in a few words what you can help with on this device. Then ask what they would like to do.` })
 }
 
+/** Screenshot data URLs are huge; only the newest one may stay in the request history. */
+function dropOldImages() {
+  let seenNewest = false
+  for (let i = api.length - 1; i >= 0; i--) {
+    const m = api[i]
+    if (!Array.isArray(m.content) || !m.content.some((c) => c.type === 'image_url')) continue
+    if (!seenNewest) {
+      seenNewest = true
+      continue
+    }
+    const text = m.content.filter((c) => c.type === 'text').map((c) => (c as { text: string }).text).join(' ')
+    m.content = (text || '[screenshot]') + ' [older screenshot removed]'
+  }
+}
+
 function textOf(c: Content | null): string {
   if (!c) return ''
   if (typeof c === 'string') return c
@@ -237,9 +252,10 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
   const imgs = opts.attachments?.filter((a) => a.kind === 'image' && a.dataUrl) || []
   const texts = opts.attachments?.filter((a) => a.kind === 'text') || []
   const extra = texts.map((a) => `\n\n[${a.name}]\n${a.dataUrl}`).join('')
+  const hiddenNote = opts.hidden ? `\n\n[System note: ${opts.hidden}]` : ''
   let vision = imgs.length > 0
-  if (vision) userContent = [{ type: 'text', text: trimmed + extra || 'Look at this.' }, ...imgs.map((a) => ({ type: 'image_url' as const, image_url: { url: a.dataUrl! } }))]
-  else if (extra) userContent = trimmed + extra
+  if (vision) userContent = [{ type: 'text', text: (trimmed + extra || 'Look at this.') + hiddenNote }, ...imgs.map((a) => ({ type: 'image_url' as const, image_url: { url: a.dataUrl! } }))]
+  else if (extra || hiddenNote) userContent = trimmed + extra + hiddenNote
 
   if (!api.length) {
     // Rebuild short text history from the persisted conversation.
@@ -247,7 +263,6 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
   }
   const base = api.length
   api.push({ role: 'user', content: userContent })
-  if (opts.hidden) api.push({ role: 'system', content: opts.hidden })
   if (api.length > 40) api = api.slice(-40)
 
   let step: Step | null = null
@@ -286,37 +301,25 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
     },
   }
   const pendingImages: { dataUrl: string; note: string }[] = []
-  let useTools = true
   let faceMood: Mood = 'happy'
   try {
     for (let round = 0; round < 30; round++) {
       if (signal.aborted) throw new DOMException('aborted', 'AbortError')
       const messages: Msg[] = [{ role: 'system', content: systemPrompt() }, ...api]
-      let res
-      try {
-        res = await abortable(chat({
-          messages,
-          tools: useTools ? toolDefs() : undefined,
-          vision,
-          signal,
-          onDelta: (txt) => {
-            if (signal.aborted) return
-            const v = stripMood(txt)
-            if (v.mood) setMood(v.mood)
-            item.text = v.text
-            item.state = 'streaming'
-          },
-          onReasoning: (r) => (item.reasoning = r),
-        }), signal)
-      } catch (e: any) {
-        const msg = String(e?.message || e)
-        if (e?.name === 'AbortError' || signal.aborted) throw e
-        if (useTools && /tool|function/i.test(msg) && /40\d/.test(msg)) {
-          useTools = false
-          continue
-        }
-        throw e
-      }
+      const res = await abortable(chat({
+        messages,
+        tools: toolDefs(),
+        vision,
+        signal,
+        onDelta: (txt) => {
+          if (signal.aborted) return
+          const v = stripMood(txt)
+          if (v.mood) setMood(v.mood)
+          item.text = v.text
+          item.state = 'streaming'
+        },
+        onReasoning: (r) => (item.reasoning = r),
+      }), signal)
       if (!res.toolCalls.length) {
         const v = stripMood(res.content)
         item.text = v.text.trim()
@@ -324,7 +327,8 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
         api.push({ role: 'assistant', content: res.content.trim() })
         break
       }
-      api.push({ role: 'assistant', content: res.content || null, tool_calls: res.toolCalls })
+      // Some providers reject assistant messages with null content.
+      api.push({ role: 'assistant', content: res.content || '', tool_calls: res.toolCalls })
       if (res.content) item.text = stripMood(res.content).text
       setMood('working')
       for (const tc of res.toolCalls) {
@@ -336,10 +340,13 @@ export async function ask(text: string, opts: { attachments?: Item['attachments'
         const out = await abortable(runTool(tc.function.name, tc.function.arguments, ctx), signal)
         s.state = /^(error|unknown|failed|app ".*" not found|the user declined|timed out)/.test(out) || /^exit code [1-9]/.test(out) ? 'fail' : 'ok'
         step = null
-        api.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: out.slice(0, 12000) })
+        // Empty tool results, and the deprecated name field, make strict APIs answer 400.
+        api.push({ role: 'tool', tool_call_id: tc.id, content: (out || '(no output)').slice(0, 12000) })
       }
       if (pendingImages.length) {
         vision = true
+        // Keep the request small: only the newest screenshot stays as an image.
+        dropOldImages()
         api.push({
           role: 'user',
           content: [{ type: 'text', text: pendingImages.map((p) => p.note).join('\n') }, ...pendingImages.map((p) => ({ type: 'image_url' as const, image_url: { url: p.dataUrl } }))],

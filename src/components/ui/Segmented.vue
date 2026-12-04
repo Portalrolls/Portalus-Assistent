@@ -33,7 +33,7 @@ defineProps<{ options: { value: T; label: string }[]; label?: string }>()
 }
 .seg button.on {
   background: var(--raised-2);
-  color: var(--ink);
+  color: var(--accent);
   box-shadow: var(--control-shadow);
 }
 [data-material='neu'] .seg button.on {

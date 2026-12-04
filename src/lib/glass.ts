@@ -13,6 +13,17 @@ export interface Frame {
   h: number
 }
 
+/** Where the island sits inside the capture region; Rust builds the glass lens from it. */
+export interface LensShape {
+  ix: number
+  iy: number
+  w: number
+  h: number
+  r: number
+  band: number
+  flatTop: boolean
+}
+
 export const frame = ref<Frame | null>(null)
 let started = false
 let lastKey = ''
@@ -27,11 +38,12 @@ export async function startGlass() {
 }
 
 /** Region in CSS pixels relative to the window. `null` stops the capture thread. */
-export function setRegion(r: { x: number; y: number; w: number; h: number } | null, fast = false) {
+export function setRegion(r: { x: number; y: number; w: number; h: number } | null, fast = false, shape?: LensShape) {
   if (!started) return
   const key = r ? [r.x, r.y, r.w, r.h].map(Math.round).join(',') + (fast ? 'f' : '') : 'off'
   if (key === lastKey) return
   lastKey = key
   if (!r) frame.value = null
-  call('backdrop_set', { region: r, interval: fast ? 250 : 1000 }).catch(() => {})
+  // Rust bends the captured frame itself, so the island just paints a plain image.
+  call('backdrop_set', { region: r, interval: fast ? 140 : 700, shape: r ? (shape ?? null) : null }).catch(() => {})
 }

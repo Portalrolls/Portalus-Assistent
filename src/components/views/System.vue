@@ -1,16 +1,20 @@
 <script setup lang="ts">
 // Task manager: CPU, GPU, RAM, network graphs plus processes and windows.
+// The graph tiles are user-configurable: order and visibility, saved to settings.sysCards.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { X, ArrowUpRight, RefreshCw } from '../../lib/icons'
 import Sparkline from '../ui/Sparkline.vue'
 import Segmented from '../ui/Segmented.vue'
 import IconButton from '../ui/IconButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import CardTools from '../ui/CardTools.vue'
 import { appInfo, loadAppInfo } from '../../lib/appIcons'
 import { sys, useStats } from '../../lib/system'
 import { call, tryCall } from '../../lib/bridge'
 import { t, formatBytes } from '../../lib/i18n'
 import { pushActivity } from '../../lib/activity'
+import { settings, type SysCard } from '../../lib/settings'
+import { customizing } from '../../lib/ui'
 
 interface Proc {
   pid: number
@@ -63,31 +67,62 @@ async function kill(p: Proc) {
 async function focus(w: Win) {
   await call('sys_focus_window', { hwnd: w.hwnd }).catch(() => {})
 }
+
+// ---------- graph cards: order and visibility, edited right on the page ----------
+const ALL: SysCard[] = ['cpu', 'gpu', 'ram', 'net']
+const cardNames: Record<SysCard, () => string> = {
+  cpu: () => t('cardCpu'),
+  gpu: () => t('cardGpu'),
+  ram: () => t('cardRam'),
+  net: () => t('cardNet'),
+}
+const shown = computed(() => ALL.filter((c) => settings.sysCards.includes(c)).sort((a, b) => settings.sysCards.indexOf(a) - settings.sysCards.indexOf(b)))
+const hidden = computed(() => ALL.filter((c) => !settings.sysCards.includes(c)))
+function move(card: SysCard, dir: 1 | -1) {
+  const arr = settings.sysCards.filter((c) => ALL.includes(c))
+  const i = arr.indexOf(card)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= arr.length) return
+  ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  settings.sysCards = arr
+}
+const hideCard = (c: SysCard) => (settings.sysCards = settings.sysCards.filter((x) => x !== c))
+const showCard = (c: SysCard) => (settings.sysCards = [...settings.sysCards, c])
 </script>
 
 <template>
   <div class="system">
-    <div class="graphs">
-      <div class="tile g">
-        <div class="g-head"><span>{{ t('cpu') }}</span><b class="tabular">{{ sys.now ? Math.round(sys.now.cpu) : '–' }}%</b></div>
-        <Sparkline :values="sys.cpu" :max="100" :height="40" />
-        <div class="g-sub muted">{{ sys.now?.cores || '–' }} {{ t('threads') }}</div>
-      </div>
-      <div class="tile g">
-        <div class="g-head"><span>{{ t('gpu') }}</span><b class="tabular">{{ sys.now?.gpu != null ? Math.round(sys.now.gpu) + '%' : '–' }}</b></div>
-        <Sparkline :values="sys.gpu" :max="100" :height="40" />
-        <div class="g-sub muted">{{ sys.now?.gpu == null ? t('gpuUnavailable') : t('gpu3d') }}</div>
-      </div>
-      <div class="tile g">
-        <div class="g-head"><span>{{ t('ram') }}</span><b class="tabular">{{ Math.round(ramPct) }}%</b></div>
-        <Sparkline :values="sys.ram" :max="100" :height="40" />
-        <div class="g-sub muted tabular">{{ sys.now ? `${formatBytes(sys.now.ram_used)} / ${formatBytes(sys.now.ram_total)}` : '–' }}</div>
-      </div>
-      <div class="tile g">
-        <div class="g-head"><span>{{ t('network') }}</span><b class="tabular">{{ sys.now ? formatBytes(sys.now.net_down) + '/s' : '–' }}</b></div>
-        <Sparkline :values="sys.net" :height="40" />
-        <div class="g-sub muted tabular">↑ {{ sys.now ? formatBytes(sys.now.net_up) + '/s' : '–' }}</div>
-      </div>
+    <p v-if="customizing" class="hint muted small">{{ t('customizeHint') }}</p>
+    <div class="graphs" :class="{ customizing }">
+      <template v-for="card in shown" :key="card">
+        <div v-if="card === 'cpu'" class="tile g">
+          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <div class="g-head"><span>{{ t('cpu') }}</span><b class="tabular">{{ sys.now ? Math.round(sys.now.cpu) : '–' }}%</b></div>
+          <Sparkline :values="sys.cpu" :max="100" :height="40" />
+          <div class="g-sub muted">{{ sys.now?.cores || '–' }} {{ t('threads') }}</div>
+        </div>
+        <div v-else-if="card === 'gpu'" class="tile g">
+          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <div class="g-head"><span>{{ t('gpu') }}</span><b class="tabular">{{ sys.now?.gpu != null ? Math.round(sys.now.gpu) + '%' : '–' }}</b></div>
+          <Sparkline :values="sys.gpu" :max="100" :height="40" />
+          <div class="g-sub muted">{{ sys.now?.gpu == null ? t('gpuUnavailable') : t('gpu3d') }}</div>
+        </div>
+        <div v-else-if="card === 'ram'" class="tile g">
+          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <div class="g-head"><span>{{ t('ram') }}</span><b class="tabular">{{ Math.round(ramPct) }}%</b></div>
+          <Sparkline :values="sys.ram" :max="100" :height="40" />
+          <div class="g-sub muted tabular">{{ sys.now ? `${formatBytes(sys.now.ram_used)} / ${formatBytes(sys.now.ram_total)}` : '–' }}</div>
+        </div>
+        <div v-else-if="card === 'net'" class="tile g">
+          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <div class="g-head"><span>{{ t('network') }}</span><b class="tabular">{{ sys.now ? formatBytes(sys.now.net_down) + '/s' : '–' }}</b></div>
+          <Sparkline :values="sys.net" :height="40" />
+          <div class="g-sub muted tabular">↑ {{ sys.now ? formatBytes(sys.now.net_up) + '/s' : '–' }}</div>
+        </div>
+      </template>
+    </div>
+    <div v-if="customizing && hidden.length" class="bring-back">
+      <button v-for="c in hidden" :key="c" class="chip" @click="showCard(c)">+ {{ cardNames[c]() }}</button>
     </div>
     <div class="list-head">
       <Segmented v-model="list" :options="[{ value: 'proc', label: t('processes') }, { value: 'win', label: t('windows') }]" @update:model-value="refresh" />
@@ -130,14 +165,36 @@ async function focus(w: Win) {
 }
 .graphs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
 }
+.graphs.customizing .g {
+  outline: 1px dashed var(--line);
+  outline-offset: 2px;
+}
 .g {
+  position: relative;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.hint {
+  margin: 0;
+}
+.bring-back {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--raised-2);
+  font-size: 12px;
+}
+.chip:hover {
+  background: var(--line);
 }
 .g-head {
   display: flex;

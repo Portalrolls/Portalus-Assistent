@@ -8,6 +8,7 @@ import IconButton from '../ui/IconButton.vue'
 import { settings, PROVIDERS } from '../../lib/settings'
 import { t } from '../../lib/i18n'
 import { isWindows, isMobile, platform, openUrl, tryCall, native } from '../../lib/bridge'
+import { searchCities, refreshWeather, type CityOption } from '../../lib/weather'
 import { keyName, applyShortcut } from '../../lib/shortcut'
 import { memory, forget } from '../../lib/ai/memory'
 import { clearConversation } from '../../lib/ai/agent'
@@ -20,6 +21,67 @@ import { codeAvailable, pickProject } from '../../lib/ai/code'
 async function chooseProject() {
   const dir = await pickProject()
   if (dir) settings.workspace = dir
+}
+
+// City field with region suggestions, like weather apps show. Debounced lookup; picking a row
+// stores its exact coordinates so same-named places cannot mix up the forecast.
+const cityQuery = ref(settings.city)
+const cityOptions = ref<CityOption[]>([])
+const cityState = ref<'idle' | 'search' | 'none'>('idle')
+const cityOpen = ref(false)
+let cityTimer = 0
+watch(
+  () => settings.city,
+  (v) => {
+    if (v !== cityQuery.value.trim()) cityQuery.value = v
+  },
+)
+function onCityInput() {
+  clearTimeout(cityTimer)
+  settings.cityLat = null
+  settings.cityLon = null
+  settings.city = cityQuery.value.trim()
+  const q = settings.city
+  if (!q) {
+    cityOpen.value = false
+    cityOptions.value = []
+    cityState.value = 'idle'
+    refreshWeather(true).catch(() => {})
+    return
+  }
+  cityTimer = window.setTimeout(async () => {
+    cityState.value = 'search'
+    cityOpen.value = true
+    try {
+      const list = await searchCities(q)
+      if (settings.city === q) {
+        cityOptions.value = list
+        cityState.value = list.length ? 'idle' : 'none'
+      }
+    } catch {
+      if (settings.city === q) cityState.value = 'idle'
+    }
+  }, 350)
+}
+function pickCity(o: CityOption) {
+  settings.city = o.name
+  settings.cityLat = o.lat
+  settings.cityLon = o.lon
+  cityQuery.value = o.name
+  cityOpen.value = false
+  typing.value = false
+  refreshWeather(true).catch(() => {})
+}
+function clearCity() {
+  clearTimeout(cityTimer)
+  cityQuery.value = ''
+  settings.city = ''
+  settings.cityLat = null
+  settings.cityLon = null
+  cityOptions.value = []
+  cityOpen.value = false
+  cityState.value = 'idle'
+  refreshWeather(true).catch(() => {})
 }
 
 const SURFACES = ['#1c2a44', '#2b4c7e', '#1f4d3a', '#4a2c5e', '#5e2a2a', '#5a4632', '#2f3a3f', '#e8e2d4']
@@ -52,6 +114,10 @@ function recordShortcut() {
   held.value = []
   typing.value = true
   tryCall('focus_island')
+}
+function onCityBlur() {
+  typing.value = false
+  setTimeout(() => (cityOpen.value = false), 120)
 }
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown, true)
@@ -153,9 +219,31 @@ watch(
         <span>{{ t('yourName') }}</span>
         <input v-model.trim="settings.userName" class="field" :placeholder="t('yourNamePlaceholder')" @focus="typing = true" @blur="typing = false" />
       </label>
-      <label class="lbl">
+      <label class="lbl city-lbl">
         <span>{{ t('city') }}</span>
-        <input v-model.trim="settings.city" class="field" :placeholder="t('cityPlaceholder')" @focus="typing = true" @blur="typing = false" />
+        <div class="city-box" @focusout="onCityBlur">
+          <div class="city-row">
+            <input
+              v-model="cityQuery"
+              class="field"
+              :placeholder="t('cityPlaceholder')"
+              autocomplete="off"
+              @focus="((typing = true), (cityOpen = !!cityQuery.trim()))"
+              @input="onCityInput"
+              @keydown.esc="cityOpen = false"
+            />
+            <button v-if="cityQuery" class="city-x" :aria-label="t('remove')" @click="clearCity"><X :size="12" /></button>
+          </div>
+          <div v-if="cityOpen && cityQuery.trim()" class="city-drop">
+            <button v-for="(o, i) in cityOptions" :key="i" class="city-opt" @mousedown.prevent="pickCity(o)">
+              <span class="city-name">{{ o.name }}</span>
+              <span class="muted small ellipsis">{{ [o.admin, o.country].filter(Boolean).join(', ') }}</span>
+            </button>
+            <div v-if="cityState === 'search'" class="muted small city-msg">{{ t('citySearching') }}</div>
+            <div v-else-if="cityState === 'none'" class="muted small city-msg">{{ t('cityNoResults') }}</div>
+          </div>
+          <span v-else class="hint">{{ t('cityHint') }}</span>
+        </div>
       </label>
     </section>
 
@@ -378,6 +466,69 @@ watch(
 .lbl .field {
   color: var(--ink);
   font-size: 13px;
+}
+.city-lbl {
+  position: relative;
+}
+.city-row {
+  position: relative;
+}
+.city-row .field {
+  padding-right: 26px;
+}
+.city-x {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--raised-2);
+  color: var(--muted);
+}
+.city-x:hover {
+  color: var(--ink);
+}
+.city-drop {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--island-fill);
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.4);
+  display: flex;
+  flex-direction: column;
+}
+.city-opt {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+  min-height: 32px;
+}
+.city-opt:hover {
+  background: var(--raised);
+}
+.city-name {
+  font-weight: 500;
+  flex: none;
+}
+.city-opt .small {
+  font-size: 11.5px;
+  min-width: 0;
+}
+.city-msg {
+  padding: 8px 10px;
 }
 .keys {
   min-width: 110px;

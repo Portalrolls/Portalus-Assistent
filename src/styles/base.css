@@ -41,12 +41,16 @@
   --panel-fill: var(--island-fill);
   --island-fill: rgb(var(--surface-rgb) / 0.74);
   --island-edge: rgb(255 255 255 / 0.14);
-  --raised: rgb(255 255 255 / 0.08);
+  --raised: rgb(255 255 255 / 0.1);
+  --raised-2: rgb(255 255 255 / 0.17);
+  --line: rgb(255 255 255 / 0.16);
 }
 [data-material='glass'][data-tone='light'] {
-  --island-fill: rgb(var(--surface-rgb) / 0.8);
+  --island-fill: rgb(var(--surface-rgb) / 0.5);
   --island-edge: rgb(0 0 0 / 0.08);
   --raised: rgb(255 255 255 / 0.55);
+  --raised-2: rgb(255 255 255 / 0.7);
+  --line: rgb(0 0 0 / 0.12);
 }
 
 /* Soft extruded look: same surface, light from the top-left. */

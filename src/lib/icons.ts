@@ -6,6 +6,7 @@ export {
   PhAlarm as AlarmClockOff,
   PhArrowFatLineUp as ArrowBigUpDash,
   PhArrowDownLeft as ArrowDownLeft,
+  PhArrowDown as ArrowDown,
   PhArrowRight as ArrowRight,
   PhArrowUp as ArrowUp,
   PhArrowUpRight as ArrowUpRight,

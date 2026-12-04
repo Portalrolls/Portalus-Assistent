@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The expanded island: a rail of icons on the left, one view on the right.
-import { computed, markRaw } from 'vue'
-import { House, MessageSquare, Activity, Timer, Sparkles, Smartphone, Settings as Cog, Pin, PinOff, X } from '../../lib/icons'
+import { computed, markRaw, watch } from 'vue'
+import { House, MessageSquare, Activity, Timer, Sparkles, Smartphone, Settings as Cog, Pin, PinOff, Sliders, X } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Mascot from '../island/Mascot.vue'
 import Home from '../views/Home.vue'
@@ -11,7 +11,7 @@ import Tools from '../views/Tools.vue'
 import Models from '../views/Models.vue'
 import Devices from '../views/Devices.vue'
 import Settings from '../views/Settings.vue'
-import { tab, pinned, collapse, open, type Tab } from '../../lib/ui'
+import { tab, pinned, collapse, open, customizing, type Tab } from '../../lib/ui'
 import { t } from '../../lib/i18n'
 
 const tabs = computed(() =>
@@ -26,6 +26,8 @@ const tabs = computed(() =>
   ].map((x) => ({ ...x, icon: markRaw(x.icon) })) as { id: Tab; icon: any; label: string }[],
 )
 const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Models, devices: Devices, settings: Settings }
+// Only pages made of cards can be rearranged; leaving the page drops the mode.
+watch(tab, () => (customizing.value = false))
 </script>
 
 <template>
@@ -40,6 +42,14 @@ const views = { home: Home, chat: Chat, system: System, tools: Tools, models: Mo
     <main class="body">
       <div class="head">
         <h2>{{ tabs.find((x) => x.id === tab)?.label }}</h2>
+        <IconButton
+          v-if="tab === 'home' || tab === 'system'"
+          :icon="Sliders"
+          :label="t('customize')"
+          :size="30"
+          :active="customizing"
+          @click="customizing = !customizing"
+        />
         <IconButton :icon="pinned ? PinOff : Pin" :label="pinned ? t('unpin') : t('pin')" :size="30" :active="pinned" @click="pinned = !pinned" />
         <IconButton :icon="X" :label="t('close')" :size="30" @click="collapse" />
       </div>

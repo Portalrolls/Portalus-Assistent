@@ -107,7 +107,7 @@ const face = computed(() => {
 </script>
 
 <template>
-  <svg class="mascot" :class="mood" :width="s" :height="s" viewBox="0 0 32 32" :style="{ color: color || 'var(--ink)' }" aria-hidden="true">
+  <svg class="mascot" :class="mood" :width="s" :height="s" viewBox="0 0 32 32" :style="{ color: color || 'var(--accent)' }" aria-hidden="true">
     <g class="eyes" :style="{ transform: `translate(${face.x}px, ${face.y}px)` }">
       <path class="eye" :style="{ d: face.l }" />
       <path class="eye" :style="{ d: face.r }" />

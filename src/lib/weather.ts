@@ -19,6 +19,8 @@ let last = 0
 
 async function locate(): Promise<{ lat: number; lon: number; place: string }> {
   if (settings.city.trim()) {
+    // The city was picked from the suggestions list: use its exact coordinates.
+    if (settings.cityLat != null && settings.cityLon != null) return { lat: settings.cityLat, lon: settings.cityLon, place: settings.city }
     const r = await httpJson<any>({
       url: `https://geocoding-api.open-meteo.com/v1/search?count=1&language=${settings.lang}&name=${encodeURIComponent(settings.city.trim())}`,
     })
@@ -27,6 +29,22 @@ async function locate(): Promise<{ lat: number; lon: number; place: string }> {
   }
   const ip = await httpJson<any>({ url: 'https://ipwho.is/?fields=latitude,longitude,city,success' })
   return { lat: ip.latitude, lon: ip.longitude, place: ip.city || '' }
+}
+
+export interface CityOption {
+  name: string
+  admin?: string
+  country?: string
+  lat: number
+  lon: number
+}
+
+/** Region suggestions for the settings field, like every weather app shows. */
+export async function searchCities(q: string): Promise<CityOption[]> {
+  const r = await httpJson<any>({
+    url: `https://geocoding-api.open-meteo.com/v1/search?count=8&language=${settings.lang}&name=${encodeURIComponent(q)}`,
+  })
+  return (r.results || []).map((g: any) => ({ name: g.name, admin: g.admin1, country: g.country, lat: g.latitude, lon: g.longitude }))
 }
 
 export async function refreshWeather(force = false) {

@@ -1,10 +1,11 @@
 //! Live backdrop for the glass material. A WebView cannot see the desktop behind its window, so
-//! we grab the screen area under the island at half resolution and send it to the frontend, which
-//! refracts and blurs it. The island window is excluded from capture while this runs, otherwise
-//! it would photograph itself.
+//! we grab the screen area under the island (the island itself is excluded from capture), bend it
+//! like thick glass with a displacement map computed here, and send a small JPEG. The frontend
+//! only paints the picture, so glass stays smooth instead of re-running SVG filters per frame.
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -21,6 +22,19 @@ pub struct Region {
     h: f64,
 }
 
+/// Where the island sits inside the region, in CSS pixels. The lens map is built from it.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Shape {
+    ix: f64,
+    iy: f64,
+    w: f64,
+    h: f64,
+    r: f64,
+    band: f64,
+    flat_top: bool,
+}
+
 #[derive(Serialize, Clone)]
 struct Frame {
     url: String,
@@ -30,12 +44,119 @@ struct Frame {
     h: f64,
 }
 
+/// Per-destination-pixel sampling offset, in half-resolution pixels.
+#[derive(Clone)]
+struct LensMap {
+    dx: Vec<f32>,
+    dy: Vec<f32>,
+}
+
+/// The same rounded-edge band lens the browser preview draws with feDisplacementMap:
+/// near the rim the samples are pushed outward, the centre stays clear.
+fn build_map(dw: i32, dh: i32, s: Shape, scale: f64) -> LensMap {
+    let (dw, dh) = (dw.max(1) as usize, dh.max(1) as usize);
+    let fx = (scale / 2.0).max(0.001) as f32; // CSS pixel -> half-resolution pixels
+    let cx = (s.ix + s.w / 2.0) as f32;
+    let cy = (s.iy + s.h / 2.0) as f32;
+    let hw = (s.w / 2.0).max(1.0) as f32;
+    let hh = (s.h / 2.0).max(1.0) as f32;
+    let r = (s.r.min(s.w / 2.0).min(s.h / 2.0)).max(0.0) as f32;
+    let band = (s.band.max(1.0)) as f32;
+    let strength = (band * 1.2 * fx) as f32; // maximum sample shift
+    let n = dw * dh;
+    let mut dx = Vec::with_capacity(n);
+    let mut dy = Vec::with_capacity(n);
+    for j in 0..dh {
+        for i in 0..dw {
+            let px = (i as f32 / fx) - cx;
+            let mut py = (j as f32 / fx) - cy;
+            // attached to the top: no edge up there, treat the shape as extending upward
+            if s.flat_top && py < 0.0 {
+                py = 0.0;
+            }
+            let qx = px.abs() - (hw - r);
+            let qy = py.abs() - (hh - r);
+            let ox = qx.max(0.0);
+            let oy = qy.max(0.0);
+            let dist = ox.hypot(oy) + qx.max(qy).min(0.0) - r; // < 0 inside
+            let (mut mx, mut my) = (0.0f32, 0.0f32);
+            if dist < 0.0 && dist > -band {
+                let (nx, ny) = if ox > 0.0 || oy > 0.0 {
+                    let l = ox.hypot(oy).max(1e-4);
+                    ((ox / l) * px.signum(), (oy / l) * py.signum())
+                } else if qx > qy {
+                    (px.signum(), 0.0)
+                } else {
+                    (0.0, py.signum())
+                };
+                let f = (1.0 + dist / band).powf(2.2);
+                mx = nx * f * strength;
+                my = ny * f * strength;
+            }
+            dx.push(mx);
+            dy.push(my);
+        }
+    }
+    LensMap { dx, dy }
+}
+
+/// Bilinear sample of `rgb` shifted by the lens map. Out-of-bounds samples repeat the edge.
+fn warp(rgb: &[u8], dw: i32, dh: i32, map: &LensMap) -> Vec<u8> {
+    let (dw, dh) = (dw.max(1) as usize, dh.max(1) as usize);
+    let mut out = Vec::with_capacity(dw * dh * 3);
+    for j in 0..dh {
+        for i in 0..dw {
+            let k = j * dw + i;
+            let xc = (i as f32 + map.dx[k]).clamp(0.0, (dw - 1) as f32);
+            let yc = (j as f32 + map.dy[k]).clamp(0.0, (dh - 1) as f32);
+            let x0 = xc as usize;
+            let y0 = yc as usize;
+            let x1 = (x0 + 1).min(dw - 1);
+            let y1 = (y0 + 1).min(dh - 1);
+            let ax = xc - x0 as f32;
+            let ay = yc - y0 as f32;
+            let at = |x: usize, y: usize| -> [f32; 3] {
+                let q = (y * dw + x) * 3;
+                [rgb[q] as f32, rgb[q + 1] as f32, rgb[q + 2] as f32]
+            };
+            let a = at(x0, y0);
+            let b = at(x1, y0);
+            let c = at(x0, y1);
+            let d = at(x1, y1);
+            for ch in 0..3 {
+                let top = a[ch] + (b[ch] - a[ch]) * ax;
+                let bot = c[ch] + (d[ch] - c[ch]) * ax;
+                out.push((top + (bot - top) * ay) as u8);
+            }
+        }
+    }
+    out
+}
+
+fn map_key(dw: i32, dh: i32, s: Shape, scale: f64) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        dw,
+        dh,
+        s.ix as i32,
+        s.iy as i32,
+        s.w as i32,
+        s.h as i32,
+        (s.r * 10.0) as i32,
+        (s.band * 10.0) as i32,
+        s.flat_top as u8,
+        (scale * 100.0) as i32
+    )
+}
+
 #[derive(Default)]
 pub struct Backdrop {
     pub running: Arc<AtomicBool>,
     region: Arc<Mutex<Option<Region>>>,
+    shape: Arc<Mutex<Option<Shape>>>,
     interval: Arc<AtomicU64>,
     kick: Arc<AtomicBool>,
+    maps: Arc<Mutex<HashMap<String, LensMap>>>,
 }
 
 pub fn exclude(win: &WebviewWindow, on: bool) {
@@ -46,10 +167,12 @@ pub fn exclude(win: &WebviewWindow, on: bool) {
     }
 }
 
-/// `region` is in CSS pixels relative to the window. `None` stops capturing.
+/// `region` is in CSS pixels relative to the window; `shape` describes the island inside it.
+/// `None` stops the capture thread.
 #[tauri::command]
-pub fn backdrop_set(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Backdrop>, region: Option<Region>, interval: Option<u64>) {
+pub fn backdrop_set(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Backdrop>, region: Option<Region>, interval: Option<u64>, shape: Option<Shape>) {
     *state.region.lock().unwrap() = region;
+    *state.shape.lock().unwrap() = shape;
     state.interval.store(interval.unwrap_or(600).clamp(80, 5000), Ordering::Relaxed);
     state.kick.store(true, Ordering::Relaxed);
     if region.is_none() {
@@ -61,7 +184,14 @@ pub fn backdrop_set(app: AppHandle, window: WebviewWindow, state: tauri::State<'
         return;
     }
     exclude(&window, true);
-    let (region, interval, running, kick) = (state.region.clone(), state.interval.clone(), state.running.clone(), state.kick.clone());
+    let (region, shape, interval, running, kick, maps) = (
+        state.region.clone(),
+        state.shape.clone(),
+        state.interval.clone(),
+        state.running.clone(),
+        state.kick.clone(),
+        state.maps.clone(),
+    );
     std::thread::spawn(move || {
         let mut last = 0u64;
         let mut waited = 0u64;
@@ -88,8 +218,23 @@ pub fn backdrop_set(app: AppHandle, window: WebviewWindow, state: tauri::State<'
                 continue;
             }
             last = hash;
+            // Bend the picture here so the frontend paints a plain image, no filters.
+            let rgb = match *shape.lock().unwrap() {
+                Some(s) => {
+                    let key = map_key(dw, dh, s, scale);
+                    let lens = {
+                        let mut cache = maps.lock().unwrap();
+                        if cache.len() > 16 {
+                            cache.clear();
+                        }
+                        cache.entry(key).or_insert_with(|| build_map(dw, dh, s, scale)).clone()
+                    };
+                    warp(&rgb, dw, dh, &lens)
+                }
+                None => rgb,
+            };
             let mut jpg = Vec::new();
-            if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 62)
+            if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 68)
                 .encode(&rgb, dw as u32, dh as u32, image::ExtendedColorType::Rgb8)
                 .is_err()
             {
