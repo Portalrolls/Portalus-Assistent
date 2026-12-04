@@ -14,7 +14,7 @@ import { startWake, stopWake, speak } from './lib/voice'
 import { pushActivity } from './lib/activity'
 import { react, setMood } from './lib/mascot'
 import { open, visible } from './lib/ui'
-import { ask } from './lib/ai/agent'
+import { ask, busy } from './lib/ai/agent'
 import { t } from './lib/i18n'
 import { watch } from 'vue'
 
@@ -56,11 +56,12 @@ async function boot() {
     watch(() => settings.autostart, syncAutostart)
     const wake = () =>
       settings.wakeWord
-        ? startWake((rest) => {
+        ? startWake(async (cmd) => {
+            if (busy.value) return // never interrupt a request the user is already waiting for
             react('surprised', 900)
             open('chat')
-            if (rest) ask(rest, { voice: true })
-            else speak(t('yes'))
+            if (cmd) await ask(cmd, { voice: true })
+            else await speak(t('yes'))
           })
         : stopWake()
     wake()

@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { current } from './activity'
 import { track } from './media'
 import { busy } from './ai/agent'
-import { callActive } from './voice'
+import { callActive, awake } from './voice'
 import { settings } from './settings'
 
 export type Mode = 'compact' | 'chat' | 'panel' | 'music'
@@ -40,7 +40,7 @@ export function collapse() {
 }
 
 /** Whether something keeps the island from auto-collapsing. */
-export const holding = computed(() => pinned.value || typing.value || !!replyingTo.value || callActive.value || (mode.value === 'chat' && busy.value))
+export const holding = computed(() => pinned.value || typing.value || !!replyingTo.value || callActive.value || awake.value || (mode.value === 'chat' && busy.value))
 
 let leaveTimer = 0
 let enterTimer = 0

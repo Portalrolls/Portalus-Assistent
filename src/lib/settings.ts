@@ -57,7 +57,7 @@ const defaults = {
   voiceName: '',
   voiceRate: 1,
   speakReplies: true,
-  wakeWord: false,
+  wakeWord: true,
   agentControl: false,
   // coding agent: the project folder it works in and whether it may act without asking
   workspace: '',
@@ -107,7 +107,7 @@ const defaults = {
   // Panel pages: which cards are shown and in what order. Configured right on the page.
   homeCards: ['clock', 'calendar', 'player', 'actions'] as HomeCard[],
   sysCards: ['cpu', 'gpu', 'ram', 'net'] as SysCard[],
-  schema: 2,
+  schema: 3,
 }
 
 export type Settings = typeof defaults
@@ -119,8 +119,13 @@ function load(): Settings {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const v = JSON.parse(raw)
-      // v1 stored autostart and mouse control as on; both are now opt-in.
-      if (v.schema !== 2) Object.assign(v, { schema: 2, autostart: false, agentControl: false })
+      if (v.schema !== 3) {
+        // v1 stored autostart and mouse control as on; both are now opt-in.
+        if (v.schema === 1 || !v.schema) Object.assign(v, { autostart: false, agentControl: false })
+        // v3 makes the hands-free name wake the default; users who had it off get it once and can turn it back off.
+        if (v.schema === 2) v.wakeWord = true
+        v.schema = 3
+      }
       // Removed options fall back to their defaults.
       if (v.material === 'neu') v.material = 'matte'
       v.speed = 1

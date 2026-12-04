@@ -336,39 +336,87 @@ export function endCall() {
 
 // ---------- wake word ----------
 let wakeRunning = false
-const WAKE = /(^|\s)(портал\w*|portal\w*|порта лус)/i
+export const awake = ref(false)
 
-/** Listens for short phrases and reacts only to ones starting with the name. Off by default. */
-export async function startWake(onWake: (rest: string) => void) {
+/** Matches the name anywhere in a heard phrase, tolerating mishearings like "порталус". */
+export const wakePattern = /(^|\s)(портал\w*|portal\w*|порта\s+лус)/i
+const BYE = /^(стоп|хватит|пока|отбой|всё|все|stop|bye|goodbye)[.!]?$/i
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Hands-free mode: the mic listens in the background and reacts to the name alone, no call
+ * needed. "Портал, погода" is answered at once; the bare name gets an acknowledgement and a
+ * follow-up window in which the talk continues without the name, until a stop word or twelve
+ * seconds of silence put Portalus back to waiting for it.
+ */
+export async function startWake(handle: (cmd: string) => Promise<void> | void) {
   if (wakeRunning || platform() !== 'windows') return
   wakeRunning = true
   try {
     const m = await openMic()
+    let fails = 0
     while (wakeRunning && settings.wakeWord) {
-      if (callActive.value || listening.value) {
-        await new Promise((r) => setTimeout(r, 1000))
+      if (callActive.value || awake.value || listening.value) {
+        await sleep(300)
         continue
       }
       const pcm = await captureUtterance(m, { maxMs: 6000, silenceMs: 700 })
-      if (!pcm || pcm.length < 16000 * 0.4 || !wakeRunning) continue
+      if (!pcm || pcm.length < 16000 * 0.3 || !wakeRunning) continue
+      let text = ''
       try {
-        const text = await transcribe(pcm)
-        const match = text.match(WAKE)
-        if (match) onWake(text.slice((match.index || 0) + match[0].length).replace(/^[\s,.!?]+/, ''))
-      } catch {
-        await new Promise((r) => setTimeout(r, 5000))
+        text = await transcribe(pcm)
+        fails = 0
+      } catch (e: any) {
+        // No recognizer at all (no key, no offline model): waiting would never help.
+        if (String(e?.message || e) === t('sttMissing') || ++fails > 2) break
+        await sleep(5000)
+        continue
+      }
+      const match = text.match(wakePattern)
+      if (!match) continue
+      awake.value = true
+      heard.value = text
+      setMood('listening')
+      try {
+        const rest = text.slice((match.index || 0) + match[0].length).replace(/^[\s,.!?]+/, '').trim()
+        if (!rest && !callActive.value) await handle('') // bare name: acknowledge, then listen
+        else if (rest && !BYE.test(rest)) await handle(rest)
+        while (wakeRunning && awake.value && settings.wakeWord && !callActive.value) {
+          if (mood.value === 'idle') setMood('listening')
+          const said = await captureUtterance(m, { waitMs: 12000, maxMs: 15000, silenceMs: 1100 })
+          if (!said || !wakeRunning || !awake.value || callActive.value) break
+          let cmd = ''
+          try {
+            cmd = await transcribe(said)
+            fails = 0
+          } catch {
+            if (++fails > 2) break
+            continue
+          }
+          if (!cmd) continue
+          if (BYE.test(cmd.trim())) break
+          heard.value = cmd
+          await handle(cmd)
+        }
+      } finally {
+        awake.value = false
+        heard.value = ''
+        level.value = 0
+        if (mood.value === 'listening') setMood('idle')
       }
     }
   } catch (e: any) {
     voiceError.value = String(e?.message || e)
   } finally {
     wakeRunning = false
+    awake.value = false
     if (!callActive.value) closeMic()
   }
 }
 
 export function stopWake() {
   wakeRunning = false
+  awake.value = false
   onFrame = null
   if (!callActive.value) closeMic()
 }
