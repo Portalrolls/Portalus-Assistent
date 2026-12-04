@@ -12,6 +12,7 @@ import Models from '../views/Models.vue'
 import Devices from '../views/Devices.vue'
 import Settings from '../views/Settings.vue'
 import { tab, pinned, collapse, open, customizing, type Tab } from '../../lib/ui'
+import { settings } from '../../lib/settings'
 import { t } from '../../lib/i18n'
 
 const tabs = computed(() =>
@@ -31,7 +32,14 @@ watch(tab, () => (customizing.value = false))
 </script>
 
 <template>
-  <div class="panel">
+  <div class="panel" :class="'rail-' + settings.railPos">
+    <nav class="rail">
+      <button class="me" :aria-label="t('openChat')" @click="open('chat')"><Mascot :size="28" /></button>
+      <button v-for="x in tabs" :key="x.id" class="tab" :class="{ on: tab === x.id }" :aria-label="x.label" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id">
+        <span class="tab-ico"><component :is="x.icon" :size="20" :weight="tab === x.id ? 'fill' : 'regular'" /></span>
+        <span class="tab-cap">{{ x.label }}</span>
+      </button>
+    </nav>
     <main class="body">
       <div class="head">
         <h2>{{ tabs.find((x) => x.id === tab)?.label }}</h2>
@@ -52,13 +60,6 @@ watch(tab, () => (customizing.value = false))
         </KeepAlive>
       </Transition>
     </main>
-    <nav class="rail">
-      <button class="me" :aria-label="t('openChat')" @click="open('chat')"><Mascot :size="28" /></button>
-      <button v-for="x in tabs" :key="x.id" class="tab" :class="{ on: tab === x.id }" :aria-label="x.label" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id">
-        <span class="tab-ico"><component :is="x.icon" :size="20" :weight="tab === x.id ? 'fill' : 'regular'" /></span>
-        <span class="tab-cap">{{ x.label }}</span>
-      </button>
-    </nav>
   </div>
 </template>
 
@@ -69,7 +70,7 @@ watch(tab, () => (customizing.value = false))
   display: flex;
   flex-direction: column;
 }
-/* The tab bar lives at the bottom, like on the phone; the view takes the whole top. */
+/* The tab bar follows the railPos setting: bottom (default), top, or a vertical side rail. */
 .rail {
   display: flex;
   flex-direction: row;
@@ -78,11 +79,58 @@ watch(tab, () => (customizing.value = false))
   gap: 2px;
   height: 54px;
   flex: none;
+  order: 2;
   overflow-y: hidden;
   overflow-x: auto;
   scrollbar-width: none;
   padding: 0 10px;
   border-top: 1px solid var(--line);
+}
+.rail-top .rail {
+  order: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.rail-left,
+.rail-right {
+  flex-direction: row;
+}
+.rail-left .rail,
+.rail-right .rail {
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 54px;
+  height: auto;
+  padding: 8px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.rail-left .rail {
+  order: 0;
+  border-top: 0;
+  border-right: 1px solid var(--line);
+}
+.rail-right .rail {
+  order: 2;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+.rail-left .tab,
+.rail-right .tab {
+  flex-direction: column;
+  gap: 3px;
+  height: auto;
+  padding: 6px 0;
+  width: 100%;
+}
+/* A narrow side rail has no room for captions; the active tab reads by its accent icon. */
+.rail-left .tab-cap,
+.rail-right .tab-cap {
+  display: none;
+}
+.rail-left .me,
+.rail-right .me {
+  margin: 0 0 8px;
 }
 .tab {
   display: flex;
@@ -189,6 +237,11 @@ watch(tab, () => (customizing.value = false))
   .rail {
     height: 50px;
     padding: 0 8px;
+  }
+  .rail-left .rail,
+  .rail-right .rail {
+    width: 50px;
+    padding: 6px 0;
   }
   .tab {
     padding: 0 8px;

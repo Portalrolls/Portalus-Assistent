@@ -111,6 +111,19 @@ interface Caps {
 const caps = new Map<string, Caps>()
 
 const size = (x: unknown) => JSON.stringify(x).length
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Pulls the real HTTP code out of an error body that arrived with a 200 status. */
+function errorCodeOf(raw: string): number {
+  try {
+    const j = JSON.parse(raw)
+    const c = Number(j?.error?.code ?? j?.error?.status ?? j?.error?.statusCode)
+    if (Number.isFinite(c) && c >= 400) return c
+  } catch {
+    /* not json */
+  }
+  return 400
+}
 
 function clip(text: string, max: number) {
   return text.length > max ? text.slice(0, max) + ' …' : text
@@ -168,7 +181,15 @@ async function requestOnce(opts: {
     } catch {
       return
     }
-    if (j.error) throw new Error(errorText(400, trimmed.slice(5)))
+    if (j.error) {
+      // Streamed error objects carry their real HTTP code (429 rate limit, 401 auth); keep it,
+      // so the degradation ladder does not treat a rate limit as a broken request shape.
+      const code = Number(j.error?.code ?? j.error?.status ?? j.error?.statusCode)
+      const real = Number.isFinite(code) && code >= 400 ? code : 400
+      const err: any = new Error(errorText(real, trimmed.slice(5)))
+      err.status = real
+      throw err
+    }
     const delta = j.choices?.[0]?.delta || j.choices?.[0]?.message || {}
     const reasoning = delta.reasoning_content || delta.reasoning
     if (reasoning) {
@@ -204,6 +225,12 @@ async function requestOnce(opts: {
       break
     } catch (e: any) {
       if (opts.signal?.aborted || e?.name === 'AbortError') throw e
+      // An error object the server actually sent (429 rate limit, 401…) is not a dead
+      // connection: give up at once, keeping whatever had streamed before it.
+      if (e?.status) {
+        if (result.content || calls.size) break
+        throw e
+      }
       if (result.content || calls.size) break
       if (tries >= 3) throw new Error('provider-stream')
       buffer = ''
@@ -300,6 +327,16 @@ export async function chat(opts: {
       if (e?.name === 'AbortError') throw e
       // A dead connection is not a request-shape problem: no point in degrading the shape.
       if (e?.message === 'provider-stream') throw e
+      const status = Number(e?.status) || 0
+      // Rate limits and server errors say nothing about the request shape: pause and retry,
+      // and never learn capabilities from them.
+      if (status === 429 || status >= 500) {
+        if (attempt >= 5) throw e
+        await pause(Math.min(8000, 1000 * 2 ** attempt))
+        if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError')
+        continue
+      }
+      if (status === 401 || status === 403) throw e
       // An error object streamed mid-answer is treated as a 400 so the ladder still applies.
       if (c && attempt > 0) throw e
       c = { ...c, toolMsgs: c.toolMsgs || hasToolHistory(messages) }
@@ -308,7 +345,16 @@ export async function chat(opts: {
       throw e
     }
     if (out.status < 400 && (out.result.content || out.result.toolCalls.length || !out.raw.includes('"error"'))) return out.result
-    if (out.status < 400) out.status = 400
+    if (out.status < 400) out.status = errorCodeOf(out.raw)
+    // Rate limit or a busy server: wait and repeat the same request, the shape was fine.
+    if (out.status === 429 || out.status >= 500) {
+      if (attempt >= 5) throw new Error(errorText(out.status, out.raw))
+      await pause(Math.min(8000, 1000 * 2 ** attempt))
+      if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError')
+      continue
+    }
+    // Wrong key or no access: no retry or degradation will help.
+    if (out.status === 401 || out.status === 403) throw new Error(errorText(out.status, out.raw))
     const learn = (v: Caps) => {
       c = { ...c, ...v }
       caps.set(p.id, c)

@@ -320,6 +320,35 @@ watch(
         <input v-model.number="settings.width" type="range" min="0.85" max="1.3" step="0.05" class="range" :aria-label="t('islandWidth')" />
         <span class="tabular small rate">{{ Math.round(settings.width * 100) }}%</span>
       </div>
+      <div class="row line">
+        <span class="grow">{{ t('railPos') }}</span>
+        <Segmented
+          v-model="settings.railPos"
+          :options="[
+            { value: 'bottom', label: t('railBottom') },
+            { value: 'top', label: t('railTop') },
+            { value: 'left', label: t('railLeft') },
+            { value: 'right', label: t('railRight') },
+          ]"
+        />
+      </div>
+      <div class="row line">
+        <span class="grow">{{ t('panelScale') }}</span>
+        <input v-model.number="settings.panelScale" type="range" min="0.75" max="1.3" step="0.05" class="range" :aria-label="t('panelScale')" />
+        <span class="tabular small rate">{{ Math.round(settings.panelScale * 100) }}%</span>
+      </div>
+      <div class="preview">
+        <div class="pv-panel" :class="'rail-' + settings.railPos" :style="{ width: 248 * settings.panelScale + 'px', height: 168 * settings.panelScale + 'px' }">
+          <div class="pv-rail">
+            <span class="pv-me" /><span /><span class="on" /><span /><span /><span />
+          </div>
+          <div class="pv-body">
+            <div class="pv-head"><span class="pv-title" /><span class="pv-btn" /><span class="pv-btn" /></div>
+            <div class="pv-cards"><span /><span /><span /><span /></div>
+          </div>
+        </div>
+      </div>
+      <p class="muted small">{{ t('panelScaleHint') }}</p>
       <div v-for="slot in slotRows" :key="slot.key" class="row line">
         <span class="grow">{{ slot.label }}</span>
         <select v-model="settings[slot.key]" class="field sel">
@@ -613,6 +642,113 @@ watch(
 .rate {
   width: 44px;
   text-align: right;
+}
+/* Live preview of the expanded panel: same rail placement and scale the real panel will use. */
+.preview {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+.pv-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--island-fill);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: width var(--t-mid) var(--ease), height var(--t-mid) var(--ease);
+}
+.pv-panel.rail-left,
+.pv-panel.rail-right {
+  flex-direction: row;
+}
+.pv-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  order: 2;
+  padding: 0 10px;
+  height: 20px;
+  border-top: 1px solid var(--line);
+}
+.pv-panel.rail-top .pv-rail {
+  order: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.pv-panel.rail-left .pv-rail,
+.pv-panel.rail-right .pv-rail {
+  order: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 20px;
+  height: auto;
+  padding: 10px 0;
+  border-top: 0;
+}
+.pv-panel.rail-left .pv-rail {
+  border-right: 1px solid var(--line);
+}
+.pv-panel.rail-right .pv-rail {
+  order: 2;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+.pv-rail span {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--raised-2);
+}
+.pv-rail .pv-me {
+  border-radius: 50%;
+}
+.pv-rail .on {
+  background: var(--accent);
+}
+.pv-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px;
+}
+.pv-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pv-title {
+  flex: none;
+  width: 48px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--raised-2);
+}
+.pv-btn {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 5px;
+  background: var(--raised-2);
+}
+.pv-head .pv-btn:first-of-type {
+  margin-left: auto;
+}
+.pv-cards {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.pv-cards span {
+  border-radius: 7px;
+  background: var(--raised);
 }
 .memory {
   display: flex;

@@ -62,7 +62,10 @@ export type Shape = { w: number; h: number; r: number }
 /** Exact size for every state, so the morph is one smooth width/height/radius transition. */
 export const shape = computed<Shape>(() => {
   if (callActive.value && mode.value === 'compact') return { w: 340, h: 64, r: 28 }
-  if (mode.value === 'panel') return { w: 700, h: 480, r: 30 }
+  if (mode.value === 'panel') {
+    const k = Math.min(1.3, Math.max(0.75, settings.panelScale || 1))
+    return { w: 700 * k, h: 480 * k, r: 30 }
+  }
   if (mode.value === 'chat') return { w: 460, h: 440, r: 28 }
   if (mode.value === 'music') return lyricsOpen.value ? { w: 440, h: 380, r: 28 } : { w: 440, h: 176, r: 28 }
   const a = current.value

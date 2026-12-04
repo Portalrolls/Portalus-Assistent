@@ -4,6 +4,7 @@ export type Theme = 'black' | 'white' | 'color'
 export type Material = 'matte' | 'glass' | 'neu'
 export type Motion = 'full' | 'reduced'
 export type Size = 's' | 'm' | 'l'
+export type RailPos = 'bottom' | 'top' | 'left' | 'right'
 export type Lang = 'ru' | 'en'
 export type Slot = 'none' | 'clock' | 'date' | 'weather' | 'cpu'
 export type ActivityKey = 'caps' | 'numlock' | 'layout' | 'clipboard' | 'power' | 'battery' | 'headphones' | 'privacy' | 'downloads' | 'screenshots' | 'phone' | 'calls' | 'timers' | 'music' | 'volume'
@@ -103,6 +104,10 @@ const defaults = {
   surface: '#2b4c7e',
   motion: (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full') as Motion,
   size: 'm' as Size,
+  // Where the tab bar with page icons sits on the expanded panel.
+  railPos: 'bottom' as RailPos,
+  // Panel scale multiplier: 1 is the native 700x480 panel.
+  panelScale: 1,
   autostart: false,
   background: true,
   greeting: true,
@@ -195,6 +200,8 @@ function load(): Settings {
       // Removed options fall back to their defaults.
       if (v.material === 'neu') v.material = 'matte'
       if (v.provider === 'ollama') v.provider = 'pollinations'
+      if (!['bottom', 'top', 'left', 'right'].includes(v.railPos)) v.railPos = 'bottom'
+      v.panelScale = Math.min(1.3, Math.max(0.75, Number(v.panelScale) || 1))
       v.speed = 1
       v.eyesFollow = true
       // Card order/visibility: keep only known ids, drop duplicates.
