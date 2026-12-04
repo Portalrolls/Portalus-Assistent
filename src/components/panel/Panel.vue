@@ -32,13 +32,6 @@ watch(tab, () => (customizing.value = false))
 
 <template>
   <div class="panel">
-    <nav class="rail">
-      <button class="me" :aria-label="t('openChat')" @click="open('chat')"><Mascot :size="28" /></button>
-      <button v-for="x in tabs" :key="x.id" class="tab" :class="{ on: tab === x.id }" :aria-label="x.label" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id">
-        <span class="tab-ico"><component :is="x.icon" :size="20" :weight="tab === x.id ? 'fill' : 'regular'" /></span>
-        <span class="tab-cap">{{ x.label }}</span>
-      </button>
-    </nav>
     <main class="body">
       <div class="head">
         <h2>{{ tabs.find((x) => x.id === tab)?.label }}</h2>
@@ -59,6 +52,13 @@ watch(tab, () => (customizing.value = false))
         </KeepAlive>
       </Transition>
     </main>
+    <nav class="rail">
+      <button class="me" :aria-label="t('openChat')" @click="open('chat')"><Mascot :size="28" /></button>
+      <button v-for="x in tabs" :key="x.id" class="tab" :class="{ on: tab === x.id }" :aria-label="x.label" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id">
+        <span class="tab-ico"><component :is="x.icon" :size="20" :weight="tab === x.id ? 'fill' : 'regular'" /></span>
+        <span class="tab-cap">{{ x.label }}</span>
+      </button>
+    </nav>
   </div>
 </template>
 
@@ -67,27 +67,31 @@ watch(tab, () => (customizing.value = false))
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
 }
+/* The tab bar lives at the bottom, like on the phone; the view takes the whole top. */
 .rail {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  width: 68px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  height: 54px;
+  flex: none;
+  overflow-y: hidden;
+  overflow-x: auto;
   scrollbar-width: none;
-  padding: 12px 0;
-  border-right: 1px solid var(--line);
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
 }
 .tab {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   flex: none;
-  gap: 2px;
-  width: 60px;
-  padding: 4px 0 3px;
+  gap: 7px;
+  height: 100%;
+  padding: 0 11px;
   border-radius: 10px;
   color: var(--muted);
   transition: color var(--t-fast), background var(--t-fast);
@@ -95,18 +99,23 @@ watch(tab, () => (customizing.value = false))
 .tab-ico {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 24px;
-  border-radius: 12px;
+  width: 34px;
+  height: 26px;
+  border-radius: 13px;
   transition: background var(--t-fast);
 }
 .tab-cap {
-  max-width: 58px;
+  max-width: 0;
   overflow: hidden;
-  font-size: 10px;
-  line-height: 12px;
+  opacity: 0;
+  font-size: 11.5px;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  transition: max-width var(--t-mid) var(--ease), opacity var(--t-mid) var(--ease);
+}
+/* Caption on the active tab only: seven labelled tabs do not fit the 700px island. */
+.tab.on .tab-cap {
+  max-width: 110px;
+  opacity: 1;
 }
 .tab:hover {
   color: var(--ink);
@@ -125,15 +134,17 @@ watch(tab, () => (customizing.value = false))
   transform: scale(0.94);
 }
 .me {
-  margin-bottom: 8px;
+  margin-right: 10px;
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
+  flex: none;
 }
 .body {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 12px 16px 14px;
@@ -172,21 +183,21 @@ watch(tab, () => (customizing.value = false))
 .swap-leave-to {
   opacity: 0;
 }
-/* Phone: the panel body is narrow, so the rail folds down to bare icons. The desktop window is
-   always wider than this, so Windows keeps the full rail with captions. */
+/* Phone: the panel body is narrow, so the bottom bar folds down to bare icons. The desktop
+   window is wider, so Windows keeps the captions. */
 @media (max-width: 560px) {
   .rail {
-    width: 52px;
-    padding: 10px 0;
+    height: 50px;
+    padding: 0 8px;
   }
   .tab {
-    width: 44px;
+    padding: 0 8px;
   }
   .tab-cap {
     display: none;
   }
   .me {
-    margin-bottom: 6px;
+    margin-right: 4px;
     width: 32px;
     height: 32px;
   }

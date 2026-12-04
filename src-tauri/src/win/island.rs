@@ -76,6 +76,8 @@ pub fn start_threads(app: &AppHandle) {
         let mut near = true;
         let mut esc_down = false;
         let mut healed = std::time::Instant::now();
+        let mut last_events = std::time::Instant::now();
+        let mut last_fullscreen = std::time::Instant::now();
         loop {
             // Fast polling only while the cursor is near the island; far away 60 ms is plenty for hover and the chord.
             std::thread::sleep(Duration::from_millis(if near || inside { 16 } else { 60 }));
@@ -107,10 +109,14 @@ pub fn start_threads(app: &AppHandle) {
                     enforce(&win, !inside);
                 }
             }
-            if tick % 30 == 7 {
+            // Clipboard, power, Num Lock, layout: every 500 ms by wall clock. A tick modulo here
+            // would skip runs whenever the cursor is far (tick steps by 4, 7 % 30 is never hit).
+            if last_events.elapsed() >= Duration::from_millis(500) {
+                last_events = std::time::Instant::now();
                 events.poll(&handle);
             }
-            if tick % 30 == 15 {
+            if last_fullscreen.elapsed() >= Duration::from_millis(1000) {
+                last_fullscreen = std::time::Instant::now();
                 let full = foreground_fullscreen();
                 if full != fullscreen {
                     fullscreen = full;

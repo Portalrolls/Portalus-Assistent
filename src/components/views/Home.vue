@@ -95,7 +95,7 @@ const showCard = (c: HomeCard) => (settings.homeCards = [...settings.homeCards, 
     <template v-for="card in shown" :key="card">
       <!-- time and weather -->
       <section v-if="card === 'clock'" class="tile clock">
-        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
         <div class="time tabular">{{ hm }}</div>
         <div class="date">{{ date }}</div>
         <div v-if="weather.ready" class="weather">
@@ -122,7 +122,7 @@ const showCard = (c: HomeCard) => (settings.homeCards = [...settings.homeCards, 
 
       <!-- calendar with reminders -->
       <section v-else-if="card === 'calendar'" class="tile cal">
-        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
         <div class="cal-head">
           <span class="month">{{ monthName }}</span>
           <IconButton :icon="ChevronLeft" :label="t('prevMonth')" :size="24" @click="shift(-1)" />
@@ -157,7 +157,7 @@ const showCard = (c: HomeCard) => (settings.homeCards = [...settings.homeCards, 
 
       <!-- player -->
       <section v-else-if="card === 'player'" class="tile player" @click.self="open('music')">
-        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
         <template v-if="track.available && track.title">
           <img v-if="track.art" :src="track.art" class="art" alt="" @click="open('music')" />
           <div class="grow meta" @click="open('music')">
@@ -179,7 +179,7 @@ const showCard = (c: HomeCard) => (settings.homeCards = [...settings.homeCards, 
 
       <!-- quick actions -->
       <section v-else-if="card === 'actions'" class="actions">
-        <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+        <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
         <button v-if="isWindows()" class="action" @click="takeScreenshot">
           <span class="ico" style="--c: #0a84ff"><Shot :size="17" weight="fill" /></span><span class="ellipsis">{{ t('screenshot') }}</span>
         </button>

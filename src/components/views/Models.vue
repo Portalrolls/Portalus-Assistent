@@ -1,16 +1,16 @@
 <script setup lang="ts">
-// AI providers, API keys (stored encrypted by the OS, never in the repo), local models via Ollama.
+// AI providers and API keys (stored encrypted by the OS, never in the repo). The model is picked
+// from a list per provider, each entry marked Free or paid; a saved name that left the list still shows.
 import { ref, onMounted, computed, watch } from 'vue'
-import { Check, ExternalLink, Download, Trash2, X, Eye, EyeOff, RefreshCw, Cloud, Wallpaper } from '../../lib/icons'
+import { Check, ExternalLink, Eye, EyeOff, Cloud, Wallpaper } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import Segmented from '../ui/Segmented.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
 import ProviderIcon from '../ui/ProviderIcon.vue'
-import { settings, PROVIDERS, provider } from '../../lib/settings'
+import { settings, PROVIDERS, MODEL_CATALOG, provider } from '../../lib/settings'
 import { secretGet, secretSet, openUrl } from '../../lib/bridge'
 import { forgetKey, chat } from '../../lib/ai/llm'
-import { ollama, CATALOG, checkOllama, pull, cancelPull, remove } from '../../lib/ollama'
-import { t, formatBytes } from '../../lib/i18n'
+import { t } from '../../lib/i18n'
 
 const current = computed(() => provider())
 const key = ref('')
@@ -25,10 +25,7 @@ async function loadKey() {
   test.value = 'idle'
   testMsg.value = ''
 }
-onMounted(() => {
-  loadKey()
-  checkOllama()
-})
+onMounted(() => loadKey())
 watch(() => settings.provider, loadKey)
 
 async function saveKey() {
@@ -57,11 +54,12 @@ const modelName = computed({
   set: (v: string) => (settings.models[settings.provider] = v.trim()),
 })
 
-function useLocal(name: string) {
-  settings.provider = 'ollama'
-  settings.models.ollama = name
-}
-const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name)))
+/** List for the picker; the active model is always present, even when not in the catalog. */
+const modelOptions = computed(() => {
+  const list = [...(MODEL_CATALOG[settings.provider] || [])]
+  if (modelName.value && !list.some((m) => m.id === modelName.value)) list.unshift({ id: modelName.value })
+  return list
+})
 </script>
 
 <template>
@@ -71,7 +69,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
       <div class="providers">
         <button v-for="p in PROVIDERS" :key="p.id" class="prov" :class="{ on: settings.provider === p.id }" @click="settings.provider = p.id">
           <span class="name"><ProviderIcon :id="p.id" :size="14" /><span class="ellipsis">{{ p.name }}</span></span>
-          <span class="tag">{{ !p.needsKey ? (p.id === 'ollama' ? t('local') : t('noKey')) : t('apiKey') }}</span>
+          <span class="tag">{{ !p.needsKey ? t('noKey') : t('apiKey') }}</span>
         </button>
       </div>
 
@@ -80,10 +78,17 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
           <span>{{ t('baseUrl') }}</span>
           <input v-model.trim="settings.customUrl" class="field" placeholder="https://api.example.com/v1" spellcheck="false" />
         </label>
-        <label class="lbl">
+        <div class="lbl">
           <span>{{ t('model') }}</span>
-          <input v-model="modelName" class="field" spellcheck="false" />
-        </label>
+          <input v-if="settings.provider === 'custom'" v-model="modelName" class="field" spellcheck="false" />
+          <div v-else class="model-list">
+            <button v-for="m in modelOptions" :key="m.id" class="model-chip" :class="{ on: modelName === m.id }" @click="modelName = m.id">
+              <Check v-if="modelName === m.id" :size="13" class="ok" />
+              <span class="ellipsis">{{ m.id }}</span>
+              <span class="mtag" :class="{ free: m.free }">{{ m.free ? 'Free' : t('paid') }}</span>
+            </button>
+          </div>
+        </div>
         <label v-if="current.needsKey || settings.provider === 'pollinations'" class="lbl">
           <span>{{ t('apiKey') }}<span v-if="!current.needsKey" class="muted"> · {{ t('optional') }}</span></span>
           <div class="row">
@@ -99,47 +104,6 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
           <span class="grow ellipsis small" :class="test === 'fail' ? 'bad' : 'muted'">{{ testMsg }}</span>
         </div>
         <p class="muted small note">{{ t('keysNote') }}</p>
-      </div>
-    </section>
-
-    <section class="tile block">
-      <div class="row">
-        <h3 class="section-title grow">{{ t('localModels') }}</h3>
-        <IconButton :icon="RefreshCw" :label="t('refresh')" :size="28" @click="checkOllama" />
-      </div>
-      <div v-if="ollama.checked && !ollama.running" class="row warn">
-        <span class="grow small">{{ t('ollamaMissing') }}</span>
-        <button class="btn" @click="openUrl('https://ollama.com/download')"><Download :size="14" />Ollama</button>
-      </div>
-      <div class="catalog">
-        <div v-for="m in CATALOG" :key="m.name" class="model">
-          <div class="grow">
-            <div class="strong row"><ProviderIcon id="ollama" :size="14" /><span class="ellipsis">{{ m.name }}</span></div>
-            <div class="muted small">{{ formatBytes(m.size) }} · {{ t('note_' + m.note as any) }}</div>
-            <div v-if="ollama.pulls[m.name]" class="bar">
-              <i :style="{ width: (ollama.pulls[m.name].total ? (ollama.pulls[m.name].done / ollama.pulls[m.name].total) * 100 : 2) + '%' }" />
-            </div>
-          </div>
-          <template v-if="ollama.pulls[m.name]">
-            <span class="tabular small muted">{{ ollama.pulls[m.name].total ? Math.round((ollama.pulls[m.name].done / ollama.pulls[m.name].total) * 100) + '%' : '…' }}</span>
-            <IconButton :icon="X" :label="t('cancel')" :size="28" @click="cancelPull(m.name)" />
-          </template>
-          <template v-else-if="installedNames.has(m.name)">
-            <button class="btn" :class="{ primary: settings.provider === 'ollama' && settings.models.ollama === m.name }" @click="useLocal(m.name)">
-              <Check v-if="settings.provider === 'ollama' && settings.models.ollama === m.name" :size="14" />{{ t('use') }}
-            </button>
-            <IconButton :icon="Trash2" :label="t('remove')" :size="28" @click="remove(m.name)" />
-          </template>
-          <button v-else class="btn" :disabled="!ollama.running" @click="pull(m.name)"><Download :size="14" />{{ t('download') }}</button>
-        </div>
-        <div v-for="m in ollama.installed.filter((x) => !CATALOG.some((c) => c.name === x.name))" :key="m.name" class="model">
-          <div class="grow">
-            <div class="strong row"><ProviderIcon id="ollama" :size="14" /><span class="ellipsis">{{ m.name }}</span></div>
-            <div class="muted small">{{ formatBytes(m.size) }}</div>
-          </div>
-          <button class="btn" @click="useLocal(m.name)">{{ t('use') }}</button>
-          <IconButton :icon="Trash2" :label="t('remove')" :size="28" @click="remove(m.name)" />
-        </div>
       </div>
     </section>
 
@@ -175,7 +139,7 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
 }
 .providers {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 .prov {
@@ -235,48 +199,58 @@ const installedNames = computed(() => new Set(ollama.installed.map((m) => m.name
 .bad {
   color: var(--bad);
 }
+.ok {
+  color: var(--ok);
+  flex: none;
+}
 .note {
   margin: 0;
 }
-.warn {
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
+.model-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
 }
-.catalog {
-  display: flex;
-  flex-direction: column;
-}
-.model {
+.model-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  text-align: left;
+  transition: border-color var(--t-fast), background var(--t-fast);
 }
-.model:first-child {
-  border-top: 0;
+.model-chip:hover {
+  background: var(--raised);
 }
-.strong {
-  font-weight: 500;
+.model-chip.on {
+  border-color: var(--ink);
+  background: var(--raised-2);
+}
+.model-chip > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.mtag {
+  flex: none;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: var(--raised-2);
+  font-size: 10px;
+  color: var(--muted);
+}
+.mtag.free {
+  background: var(--ok);
+  color: #04150b;
+  font-weight: 600;
 }
 .row {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.bar {
-  height: 4px;
-  margin-top: 6px;
-  border-radius: 2px;
-  background: var(--raised-2);
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--ink);
-  border-radius: 2px;
-  transition: width 400ms var(--ease);
 }
 </style>

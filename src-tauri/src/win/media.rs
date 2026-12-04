@@ -2,6 +2,7 @@
 
 use base64::Engine;
 use serde::Serialize;
+use std::cell::RefCell;
 use std::sync::Mutex;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
@@ -31,8 +32,25 @@ fn init_com() {
     }
 }
 
+// Requesting the manager is an expensive async round trip; media is polled every couple of
+// seconds, so it is cached per worker thread instead of being re-created on every snapshot.
+thread_local! {
+    static MANAGER: RefCell<Option<Manager>> = const { RefCell::new(None) };
+}
+
+fn manager() -> windows::core::Result<Manager> {
+    MANAGER.with(|cell| {
+        if let Some(m) = cell.borrow().as_ref() {
+            return Ok(m.clone());
+        }
+        let m = Manager::RequestAsync()?.get()?;
+        *cell.borrow_mut() = Some(m.clone());
+        Ok(m)
+    })
+}
+
 fn session() -> windows::core::Result<Option<Session>> {
-    let manager = Manager::RequestAsync()?.get()?;
+    let manager = manager()?;
     let sessions = manager.GetSessions()?;
     let mut fallback = None;
     for s in sessions {

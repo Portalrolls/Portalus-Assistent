@@ -176,7 +176,7 @@ const playing = computed(() => settings.activities.music && track.available && !
     <!-- idle: mascot, then the slots the user picked -->
     <template v-else>
       <button v-if="settings.mascot" class="mascot-hit" :aria-label="t('openChat')" @click="emit('mascot')"><Mascot :size="24" /></button>
-      <span v-if="settings.leftSlot !== 'none' && !playing" class="slot">
+      <span v-if="settings.leftSlot !== 'none' && !playing" class="slot hit" @click="emit('body')">
         <SlotView :kind="settings.leftSlot" :now="now" />
       </span>
       <div class="grow idle" @click="emit('body')">
@@ -186,16 +186,16 @@ const playing = computed(() => settings.activities.music && track.available && !
         </template>
         <SlotView v-else-if="settings.centerSlot !== 'none'" :kind="settings.centerSlot" :now="now" main />
       </div>
-      <span v-if="devices.call && settings.activities.calls" class="edge-call" :title="devices.call">
+      <span v-if="devices.call && settings.activities.calls" class="edge-call hit" :title="devices.call" @click="emit('body')">
         <img v-if="callIcon" :src="callIcon" class="call-app" alt="" draggable="false" /><Phone v-else :size="13" weight="fill" /><span class="tabular">{{ pcCallTime }}</span>
       </span>
       <template v-if="settings.activities.privacy">
-        <img v-if="privacyIcon" :src="privacyIcon" class="privacy-app" alt="" draggable="false" />
-        <span v-if="devices.camera" class="privacy cam" :title="t('cameraInUse') + (devices.cameraApp ? ' · ' + devices.cameraApp : '')"><Video :size="11" weight="fill" /></span>
-        <span v-else-if="devices.mic && !devices.call" class="privacy mic" :title="t('micInUse') + (devices.micApp ? ' · ' + devices.micApp : '')"><Mic :size="11" weight="fill" /></span>
+        <img v-if="privacyIcon" :src="privacyIcon" class="privacy-app hit" alt="" draggable="false" @click="emit('body')" />
+        <span v-if="devices.camera" class="privacy cam hit" :title="t('cameraInUse') + (devices.cameraApp ? ' · ' + devices.cameraApp : '')" @click="emit('body')"><Video :size="11" weight="fill" /></span>
+        <span v-else-if="devices.mic && !devices.call" class="privacy mic hit" :title="t('micInUse') + (devices.micApp ? ' · ' + devices.micApp : '')" @click="emit('body')"><Mic :size="11" weight="fill" /></span>
       </template>
-      <Equalizer v-if="playing" :playing="track.playing" :color="accent || undefined" :height="14" />
-      <span v-else-if="settings.rightSlot !== 'none'" class="slot" @click="emit('body')">
+      <span v-if="playing" class="hit" @click="emit('body')"><Equalizer :playing="track.playing" :color="accent || undefined" :height="14" /></span>
+      <span v-else-if="settings.rightSlot !== 'none'" class="slot hit" @click="emit('body')">
         <SlotView :kind="settings.rightSlot" :now="now" />
       </span>
     </template>
@@ -416,6 +416,9 @@ const playing = computed(() => settings.activities.music && track.available && !
   display: inline-flex;
   align-items: center;
   flex: none;
+}
+.hit {
+  cursor: pointer;
 }
 .sys-ic {
   display: grid;

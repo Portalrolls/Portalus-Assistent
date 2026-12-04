@@ -65,6 +65,7 @@ function onCityInput() {
 }
 function pickCity(o: CityOption) {
   settings.city = o.name
+  settings.cityRegion = o.admin || ''
   settings.cityLat = o.lat
   settings.cityLon = o.lon
   cityQuery.value = o.name
@@ -76,6 +77,7 @@ function clearCity() {
   clearTimeout(cityTimer)
   cityQuery.value = ''
   settings.city = ''
+  settings.cityRegion = ''
   settings.cityLat = null
   settings.cityLon = null
   cityOptions.value = []
@@ -86,6 +88,15 @@ function clearCity() {
 
 const SURFACES = ['#1c2a44', '#2b4c7e', '#1f4d3a', '#4a2c5e', '#5e2a2a', '#5a4632', '#2f3a3f', '#e8e2d4']
 const ACCENTS = ['#f2f2f2', '#ffd60a', '#30d158', '#64d2ff', '#0a84ff', '#bf5af2', '#ff375f', '#ff9f0a']
+
+/** A colour picked with the eyedropper becomes a swatch of its own (up to 6 are kept). */
+function addCustom(kind: 'surface' | 'accent', c: string) {
+  const presets = kind === 'surface' ? SURFACES : ACCENTS
+  const list = kind === 'surface' ? settings.customSurfaces : settings.customAccents
+  if (presets.includes(c) || list.includes(c)) return
+  list.push(c)
+  if (list.length > 6) list.shift()
+}
 
 const recordingKeys = ref(false)
 const held = ref<string[]>([])
@@ -257,14 +268,32 @@ watch(
         <span class="grow">{{ t('islandColor') }}</span>
         <div class="swatches">
           <button v-for="c in SURFACES" :key="c" class="sw" :class="{ on: settings.surface === c }" :style="{ background: c }" :aria-label="c" @click="settings.surface = c" />
-          <label class="sw pick" :title="t('anyColor')"><Plus :size="12" /><input v-model="settings.surface" type="color" /></label>
+          <button
+            v-for="c in settings.customSurfaces"
+            :key="'cu' + c"
+            class="sw"
+            :class="{ on: settings.surface === c }"
+            :style="{ background: c }"
+            :aria-label="c"
+            @click="settings.surface = c"
+          />
+          <label class="sw pick" :title="t('anyColor')"><Plus :size="12" /><input v-model="settings.surface" type="color" @change="addCustom('surface', settings.surface)" /></label>
         </div>
       </div>
       <div class="row line">
         <span class="grow">{{ t('accent') }}</span>
         <div class="swatches">
           <button v-for="c in ACCENTS" :key="c" class="sw" :class="{ on: settings.accent === c }" :style="{ background: c }" :aria-label="c" @click="settings.accent = c" />
-          <label class="sw pick" :title="t('anyColor')"><Plus :size="12" /><input v-model="settings.accent" type="color" /></label>
+          <button
+            v-for="c in settings.customAccents"
+            :key="'ca' + c"
+            class="sw"
+            :class="{ on: settings.accent === c }"
+            :style="{ background: c }"
+            :aria-label="c"
+            @click="settings.accent = c"
+          />
+          <label class="sw pick" :title="t('anyColor')"><Plus :size="12" /><input v-model="settings.accent" type="color" @change="addCustom('accent', settings.accent)" /></label>
         </div>
       </div>
       <div class="row line">

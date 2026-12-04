@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Conversation with Portalus: plan, tool steps, streamed text, images, composer with "+" menu.
-import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, watch, onMounted, onUnmounted, onActivated } from 'vue'
 import { Plus, ArrowUp, Square, Mic, Paperclip, Monitor, Bell, AudioLines, X, Trash2, Maximize2, Minimize2, Check, Copy, ChevronDown, Terminal, FileCode, Folder } from '../../lib/icons'
 import IconButton from '../ui/IconButton.vue'
 import StatusIcon from '../ui/StatusIcon.vue'
@@ -60,7 +60,12 @@ function scrollDown(force = false) {
     if (el && (force || atBottom.value)) el.scrollTop = el.scrollHeight
   })
 }
-watch(() => conversation.map((i) => i.text.length + (i.approval ? 1 : 0) + (i.steps?.length || 0) + (i.images?.length || 0) + (i.plan?.length || 0)).join(), () => scrollDown())
+watch(() => conversation.map((i) => i.text.length + (i.approval ? 1 : 0) + (i.steps?.length || 0) + (i.images?.length || 0) + (i.plan?.length || 0)).join(), () => scrollDown(true))
+// Reopening the chat (mini window, panel tab, island) always lands on the newest message.
+watch(mode, (m) => {
+  if (m === 'chat' || m === 'panel') scrollDown(true)
+})
+onActivated(() => scrollDown(true))
 const plusWrap = ref<HTMLElement>()
 function outside(e: PointerEvent) {
   if (menu.value && plusWrap.value && !plusWrap.value.contains(e.target as Node)) menu.value = false

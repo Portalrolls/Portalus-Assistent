@@ -96,25 +96,25 @@ const showCard = (c: SysCard) => (settings.sysCards = [...settings.sysCards, c])
     <div class="graphs" :class="{ customizing }">
       <template v-for="card in shown" :key="card">
         <div v-if="card === 'cpu'" class="tile g">
-          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
           <div class="g-head"><span>{{ t('cpu') }}</span><b class="tabular">{{ sys.now ? Math.round(sys.now.cpu) : '–' }}%</b></div>
           <Sparkline :values="sys.cpu" :max="100" :height="40" />
           <div class="g-sub muted">{{ sys.now?.cores || '–' }} {{ t('threads') }}</div>
         </div>
         <div v-else-if="card === 'gpu'" class="tile g">
-          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
           <div class="g-head"><span>{{ t('gpu') }}</span><b class="tabular">{{ sys.now?.gpu != null ? Math.round(sys.now.gpu) + '%' : '–' }}</b></div>
           <Sparkline :values="sys.gpu" :max="100" :height="40" />
           <div class="g-sub muted">{{ sys.now?.gpu == null ? t('gpuUnavailable') : t('gpu3d') }}</div>
         </div>
         <div v-else-if="card === 'ram'" class="tile g">
-          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
           <div class="g-head"><span>{{ t('ram') }}</span><b class="tabular">{{ Math.round(ramPct) }}%</b></div>
           <Sparkline :values="sys.ram" :max="100" :height="40" />
           <div class="g-sub muted tabular">{{ sys.now ? `${formatBytes(sys.now.ram_used)} / ${formatBytes(sys.now.ram_total)}` : '–' }}</div>
         </div>
         <div v-else-if="card === 'net'" class="tile g">
-          <CardTools :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
+          <CardTools v-if="customizing" :first="card === shown[0]" :last="card === shown[shown.length - 1]" @up="move(card, -1)" @down="move(card, 1)" @hide="hideCard(card)" />
           <div class="g-head"><span>{{ t('network') }}</span><b class="tabular">{{ sys.now ? formatBytes(sys.now.net_down) + '/s' : '–' }}</b></div>
           <Sparkline :values="sys.net" :height="40" />
           <div class="g-sub muted tabular">↑ {{ sys.now ? formatBytes(sys.now.net_up) + '/s' : '–' }}</div>

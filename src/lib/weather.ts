@@ -20,15 +20,23 @@ let last = 0
 async function locate(): Promise<{ lat: number; lon: number; place: string }> {
   if (settings.city.trim()) {
     // The city was picked from the suggestions list: use its exact coordinates.
-    if (settings.cityLat != null && settings.cityLon != null) return { lat: settings.cityLat, lon: settings.cityLon, place: settings.city }
+    if (settings.cityLat != null && settings.cityLon != null)
+      return { lat: settings.cityLat, lon: settings.cityLon, place: regionPlace(settings.city, settings.cityRegion) }
     const r = await httpJson<any>({
       url: `https://geocoding-api.open-meteo.com/v1/search?count=1&language=${settings.lang}&name=${encodeURIComponent(settings.city.trim())}`,
     })
     const g = r.results?.[0]
-    if (g) return { lat: g.latitude, lon: g.longitude, place: g.name }
+    if (g) return { lat: g.latitude, lon: g.longitude, place: regionPlace(g.name, g.admin1) }
   }
-  const ip = await httpJson<any>({ url: 'https://ipwho.is/?fields=latitude,longitude,city,success' })
-  return { lat: ip.latitude, lon: ip.longitude, place: ip.city || '' }
+  const ip = await httpJson<any>({ url: 'https://ipwho.is/?fields=latitude,longitude,city,region,success' })
+  return { lat: ip.latitude, lon: ip.longitude, place: regionPlace(ip.city || '', ip.region || '') }
+}
+
+/** "Смоленск, Смоленская обл." — the region makes same-named cities unambiguous. */
+function regionPlace(city: string, region?: string | null): string {
+  if (!city) return ''
+  const r = (region || '').trim()
+  return r && !r.startsWith(city) ? `${city}, ${r}` : city
 }
 
 export interface CityOption {

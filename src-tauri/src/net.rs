@@ -1,4 +1,4 @@
-//! HTTP from Rust so AI providers, Ollama and the phone link work without CORS limits.
+//! HTTP from Rust so AI providers and the phone link work without CORS limits.
 //! Streaming responses are pushed to the webview through a Channel.
 
 use base64::Engine;
@@ -66,6 +66,13 @@ fn check_url(url: &str) -> Result<(), String> {
     }
 }
 
+/// Body as text without hard failures: invalid UTF-8 or a broken compression stream must not
+/// surface as "error decoding body", it degrades to a lossy string instead.
+async fn body_text(res: reqwest::Response) -> Result<String, String> {
+    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 fn build(http: &Http, req: &Req) -> Result<reqwest::RequestBuilder, String> {
     check_url(&req.url)?;
     let method = reqwest::Method::from_bytes(req.method.to_uppercase().as_bytes()).map_err(|e| e.to_string())?;
@@ -86,7 +93,7 @@ fn build(http: &Http, req: &Req) -> Result<reqwest::RequestBuilder, String> {
 pub async fn http_request(http: tauri::State<'_, Http>, req: Req) -> Result<Resp, String> {
     let res = build(&http, &req)?.send().await.map_err(|e| e.to_string())?;
     let status = res.status().as_u16();
-    let body = res.text().await.map_err(|e| e.to_string())?;
+    let body = body_text(res).await?;
     Ok(Resp { status, body })
 }
 
@@ -206,7 +213,7 @@ pub async fn http_upload(http: tauri::State<'_, Http>, request: tauri::ipc::Requ
             .await
             .map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
-        let body = res.text().await.map_err(|e| e.to_string())?;
+        let body = body_text(res).await?;
         return Ok(Resp { status, body });
     }
     let file_field = meta["fileField"].as_str().unwrap_or("file").to_string();
@@ -229,7 +236,7 @@ pub async fn http_upload(http: tauri::State<'_, Http>, request: tauri::ipc::Requ
     }
     let res = builder.send().await.map_err(|e| e.to_string())?;
     let status = res.status().as_u16();
-    let body = res.text().await.map_err(|e| e.to_string())?;
+    let body = body_text(res).await?;
     Ok(Resp { status, body })
 }
 

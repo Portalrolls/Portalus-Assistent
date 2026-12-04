@@ -1,5 +1,5 @@
 // OpenAI-compatible chat with streaming and tool calls. Works for Pollinations, GLM, Groq,
-// OpenRouter, DeepSeek, OpenAI, Mistral, Cerebras, Ollama and any custom endpoint.
+// OpenRouter, DeepSeek, OpenAI, Mistral, Cerebras and any custom endpoint.
 // When a provider answers 400 the request degrades step by step: tool history is flattened to
 // text, then tools are dropped, then the vision model, then images — and the provider's limits
 // are remembered, so later turns go straight to the working shape.
