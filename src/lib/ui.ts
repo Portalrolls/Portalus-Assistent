@@ -10,13 +10,8 @@ export type Mode = 'compact' | 'chat' | 'panel' | 'music'
 export type Tab = 'home' | 'chat' | 'system' | 'tools' | 'models' | 'devices' | 'settings'
 
 export const mode = ref<Mode>('compact')
-const TAB_KEY = 'portalus.tab'
-/** The panel reopens on the tab the user left it on, across expands and app restarts. */
-export const tab = ref<Tab>((() => {
-  const saved = localStorage.getItem(TAB_KEY) as Tab | null
-  return saved && ['home', 'chat', 'system', 'tools', 'models', 'devices', 'settings'].includes(saved) ? saved : 'home'
-})())
-watch(tab, (v) => localStorage.setItem(TAB_KEY, v))
+/** Fresh launch always opens on Home; during a session the panel keeps the tab it was left on. */
+export const tab = ref<Tab>('home')
 export const visible = ref(true)
 export const hovering = ref(false)
 export const pinned = ref(false)
